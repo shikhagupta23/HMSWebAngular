@@ -49,8 +49,8 @@
 				</div>
 <!-- ================= Doctor Fields ================= -->
 
-<!-- @if(isDoctor){ -->
-				<div class="row" [hidden]="!isDoctor">
+@if (isDoctor) {
+				<div class="row">
 				<div class="col-md-6 mb-3">
 					<label class="form-label">Department <span class="text-danger">*</span></label>
 					<select
@@ -81,7 +81,7 @@
 				</div>
 				</div>
 
-				<div class="row" [hidden]="!isDoctor">
+				<div class="row">
 				<div class="col-md-6 mb-3">
 					<label class="form-label">Degree </label>
 					<input class="form-control" formControlName="degree" />
@@ -92,7 +92,7 @@
 					<input class="form-control" formControlName="speciality" />
 				</div>
 				</div>
-<!-- } -->
+}
 				<div class="mb-3">
 					<label class="form-label">Address <span class="text-danger">*</span></label>
 					<textarea class="form-control" formControlName="address" rows="3"></textarea>

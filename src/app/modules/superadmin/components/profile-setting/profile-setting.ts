@@ -19,7 +19,7 @@ export class ProfileSetting implements OnInit {
   form!: FormGroup;
   loading = false;
   saving = false;
-   isDoctor = false;
+  isDoctor = false;
 departments: any[] = [];
   private fb = inject(FormBuilder);
   private api = inject(ApiService);

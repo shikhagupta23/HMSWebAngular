@@ -1,4 +1,4 @@
-import { AfterViewInit, Component, ElementRef, inject, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, inject, OnInit, ViewChild } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { UsersService } from '../../services/users-service';
 import { HospitalService } from '../../services/hospital-service';
@@ -50,6 +50,7 @@ private confirmModalInstance: any;
   private toast = inject(ToastService);
   private auth = inject(AuthService);
   private signalRService = inject(SignalRService);
+  private cdr = inject(ChangeDetectorRef);
   private subscriptions: Subscription[] = [];  
 
  ngOnInit(): void {
@@ -80,7 +81,7 @@ private confirmModalInstance: any;
       'DoctorSpeciality',
     ];
 
-    if (roleId === this.doctorRoleId) {
+    if (this.isDoctorRole(roleId)) {
       // apply validators
       doctorControls.forEach(c =>
         this.addUserForm.get(c)?.setValidators(Validators.required)
@@ -101,6 +102,7 @@ private confirmModalInstance: any;
     doctorControls.forEach(c =>
       this.addUserForm.get(c)?.updateValueAndValidity()
     );
+    this.cdr.markForCheck();
   });
   // 🔥 END BLOCK
 
@@ -142,8 +144,18 @@ private confirmModalInstance: any;
     });
   }
 }
+private isDoctorRole(roleId: any): boolean {
+  if (!roleId) return false;
+  const normalizedId = String(roleId).trim().toLowerCase();
+  if (normalizedId === this.doctorRoleId.toLowerCase()) return true;
+  const matched = this.roles?.find(
+    r => String(r?.value ?? '').trim().toLowerCase() === normalizedId
+  );
+  return String(matched?.text ?? '').trim().toLowerCase() === 'doctor';
+}
+
 get isDoctorRoleSelected(): boolean {
-  return this.addUserForm?.get('RoleId')?.value === this.doctorRoleId;
+  return this.isDoctorRole(this.addUserForm?.get('RoleId')?.value);
 }
 
   resetAddUserForm() {
@@ -210,7 +222,14 @@ get isDoctorRoleSelected(): boolean {
     this.api.getSystemRoles().subscribe({
       next: (res: any) => {
         // API may return { dataList:null, data: { ... } } or array
-        this.roles = res.dataList;
+        this.roles = res.dataList ?? [];
+        const doctorRole = this.roles.find(
+          r => String(r?.text ?? '').trim().toLowerCase() === 'doctor'
+        );
+        if (doctorRole?.value) {
+          this.doctorRoleId = doctorRole.value;
+        }
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error(err);
@@ -233,8 +252,8 @@ get isDoctorRoleSelected(): boolean {
 loadDoctorDepartments() {
   this.api.getDoctorDepartments().subscribe({
     next: (res: any) => {
-      this.departments =
-        res.dataList ;
+      this.departments = res.dataList ?? [];
+      this.cdr.markForCheck();
     },
     error: () => {
       this.toast.error('Failed to load departments');
@@ -274,7 +293,9 @@ loadDoctorDepartments() {
   }
 
   const v = this.addUserForm.value;
-  const selectedRole = this.roles.find(r => r.value === v.RoleId);
+  const selectedRole = this.roles.find(
+    r => String(r?.value ?? '').trim().toLowerCase() === String(v.RoleId ?? '').trim().toLowerCase()
+  );
 
   if (this.isEditMode && this.editingUserId) {
     // 🔵 EDIT (PATCH)
@@ -476,6 +497,7 @@ editUser(user: any) {
       });
 
       // open modal AFTER patch
+      this.cdr.markForCheck();
       const modal = new bootstrap.Modal(
         document.getElementById('addUserModal') as HTMLElement
       );
@@ -509,10 +531,12 @@ clearPendingUserState() {
 openAddDepartmentModal() {
   this.newDepartmentName = '';
   this.showDepartmentModal = true;
+  this.cdr.markForCheck();
 }
 closeDepartmentModal() {
   this.showDepartmentModal = false;
   this.newDepartmentName = '';
+  this.cdr.markForCheck();
 }
 
 saveDepartment() {

@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Directive,
   ElementRef,
   Input,
@@ -34,17 +35,18 @@ export class Select2Directive
   private pendingValue: any = null;
   private observer!: MutationObserver;
 
-  constructor(private el: ElementRef) {}
+  constructor(private el: ElementRef, private cdr: ChangeDetectorRef) {}
 
   ngAfterViewInit(): void {
     const element = this.el.nativeElement;
+    const modal = $(element).closest('.modal');
 
     $(element).select2({
       theme: 'bootstrap-5',
       width: '100%',
       placeholder: this.placeholder,
       allowClear: true,
-      dropdownParent: $(element).closest('.modal')
+      dropdownParent: modal.length ? modal : $(document.body)
     });
 
     // 🔥 OBSERVE OPTION CHANGES
@@ -65,6 +67,7 @@ export class Select2Directive
       const value = $(element).val();
       this.onChange(value);
       this.onTouched();
+      this.cdr.markForCheck();
     });
   }
 
