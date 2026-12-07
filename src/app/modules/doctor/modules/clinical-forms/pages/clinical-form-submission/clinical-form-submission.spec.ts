@@ -11,6 +11,7 @@ import { ApiEndpoints } from '../../../../../../shared/constants/api-endpoints';
 import { ToastService } from '../../../../../../shared/services/toast-service';
 import { testDefinition } from '../../testing/test-definition';
 import { HAIR_TRANSPLANTATION_CONSENT_V1 } from '../../testing/hair-transplantation-consent-v1.definition';
+import { HAIR_AND_SCALP_HISTORY_V1 } from '../../testing/hair-and-scalp-history-v1.definition';
 import {
   AttachmentUploadEvent,
   ClinicalAttachmentType,
@@ -228,6 +229,41 @@ describe('ClinicalFormSubmission page', () => {
       expect(el().querySelectorAll('[data-test="signature-area"]').length).toBe(2);
       expect(el().querySelector('[data-consent="hair-transplant-procedure"] [data-test="consent-text"]')?.textContent).toContain('10. I have been given sufficient time');
       expect(el().querySelector('[data-consent="hair-transplant-procedure"] [data-test="signer"] option[value="2"]')).toBeNull(); // no guardian on this form
+    });
+
+    it('shows and requires the 10-point Hair Transplant Consent only when Hair Transplant Evaluation is ticked', async () => {
+      const scalp = structuredClone(HAIR_AND_SCALP_HISTORY_V1);
+      await render(
+        submission(DOCTOR, SubmissionStatus.Draft, {
+          definition: scalp,
+          answers: {},
+          sections: scalp.sections.map((s) => ({ key: s.key, title: s.title, clinical: !!s.clinical, canEdit: true })),
+        }),
+        {
+          submissionId: 's-1',
+          records: [],
+          status: scalp.consents!.map((c) => ({
+            consentType: c.consentType,
+            consentVersion: c.consentVersion,
+            consentText: c.text,
+            required: !!c.required,
+            requiresSignature: !!c.requireSignature,
+            satisfied: false,
+          })),
+        },
+      );
+
+      expect(el().querySelector('[data-consent="adonai-hair-scalp-declaration"]')).toBeTruthy();
+      expect(el().querySelector('[data-consent="hair-transplant-procedure"]')).toBeNull();
+
+      const evalBox = el().querySelector<HTMLInputElement>('[data-field="treatmentPlan.planOptions"] input[id$="-hairTransplantEvaluation"]')!;
+      evalBox.click();
+      await settle();
+
+      const htConsent = el().querySelector('[data-consent="hair-transplant-procedure"]')!;
+      expect(htConsent).toBeTruthy();
+      expect(htConsent.textContent).toContain('10. I have been given sufficient time');
+      expect(htConsent.querySelector('[data-test="consent-version"]')?.textContent).toContain('required');
     });
 
     it('records a patient acceptance without guardian details', async () => {

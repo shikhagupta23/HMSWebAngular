@@ -257,7 +257,7 @@
 
     <!-- Consent: wording and version come from the server, exactly as pinned for this submission -->
     @if (consents(); as c) {
-      @if (c.status.length > 0) {
+      @if (visibleConsentStatuses().length > 0 || c.records.length > 0) {
         <div class="card mt-3" data-test="consent-panel">
           <div class="card-header d-flex justify-content-between align-items-center">
             <h5 class="mb-0">Consent</h5>
@@ -268,10 +268,10 @@
             }
           </div>
           <div class="card-body">
-            @for (consent of c.status; track consent.consentType) {
+            @for (consent of visibleConsentStatuses(); track consent.consentType) {
               <div class="mb-3" [attr.data-consent]="consent.consentType">
                 <h6 class="fw-semibold mb-1" data-test="consent-title">{{ consentTitle(consent.consentType) }}</h6>
-                <p class="small text-muted mb-1" data-test="consent-version">Version {{ consent.consentVersion }}@if (consent.required) { · required }</p>
+                <p class="small text-muted mb-1" data-test="consent-version">Version {{ consent.consentVersion }}@if (isConsentRequired(consent)) { · required }</p>
                 <blockquote class="border-start border-3 ps-3 mb-2" style="white-space: pre-line" data-test="consent-text">{{ consent.consentText }}</blockquote>
 
                 <div class="d-flex flex-wrap align-items-center gap-2 mb-2">

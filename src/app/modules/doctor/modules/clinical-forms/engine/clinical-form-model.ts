@@ -17,6 +17,7 @@ import {
   cleanValue,
   evaluateCondition,
   isItemVisible,
+  isRequired,
   isVisible,
   orderedFields,
   orderedSections,
@@ -274,12 +275,12 @@ export class ClinicalFormModel {
       const editable = this.canEditSection(section.key);
       const ctx: ConditionContext = { definition: this.definition, section, answers: effective, patient: this.patient };
       for (const field of section.fields) {
-        const control = this.control(section.key, field.key);
-        if (!control) continue;
         const path = this.path(section.key, field.key);
         const visible = this.isVisible(path);
-        const required = visible && (!!field.required || (!!field.requiredWhen && evaluateCondition(field.requiredWhen, ctx)));
+        const required = visible && isRequired(field, ctx);
         this.requiredNow.set(path, required);
+        const control = this.control(section.key, field.key);
+        if (!control) continue;
 
         // Order matters: enabling a group re-enables all of its children, so a parent's state is applied first
         // and children are only enabled while their parent is enabled (enabling a child re-enables its parent).

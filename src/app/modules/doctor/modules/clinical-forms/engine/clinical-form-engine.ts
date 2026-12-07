@@ -231,3 +231,8 @@ export function orderedSections(definition: FormDefinition): SectionDefinition[]
 export function orderedFields(section: SectionDefinition): FieldDefinition[] {
   return [...section.fields].sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 }
+
+/** Strips a redundant hardcoded leading "1. " / "1) " prefix when sequential numbering is rendered. */
+export function formatNumberedLabel(label: string, itemNumber: number | null): string {
+  return itemNumber !== null ? label.replace(/^\d+[.)]\s+/, '') : label;
+}

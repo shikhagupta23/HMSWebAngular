@@ -1,7 +1,12 @@
 <fieldset class="cf-repeater" [attr.data-field]="basePath">
-  <legend class="form-label fw-semibold fs-6">
-    {{ field.label }}
-    @if (isRequired) { <span class="text-danger" aria-hidden="true">*</span> }
+  <legend class="form-label fw-semibold fs-6" [class.cf-label-row]="itemNumber !== null">
+    @if (itemNumber !== null) {
+      <span class="cf-field-num" data-test="field-number">{{ itemNumber }}.</span>
+    }
+    <span>
+      {{ displayLabel }}
+      @if (isRequired) { <span class="text-danger" aria-hidden="true">*</span> }
+    </span>
   </legend>
 
   @if (rows.length === 0) {
@@ -19,7 +24,7 @@
         </thead>
         <tbody>
           @for (row of rows.controls; track row; let i = $index) {
-            <tr [attr.data-row]="i">
+            <tr class="align-top" [attr.data-row]="i">
               @for (column of field.columns ?? []; track column.key) {
                 <td>
                   <app-clinical-form-field [model]="model" [section]="section" [field]="column" [control]="row.get(column.key)"

@@ -1,7 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { AbstractControl, FormControl, FormGroup } from '@angular/forms';
 import { ClinicalFormModel, errorMessage } from '../../engine/clinical-form-model';
-import { itemStatusOptions } from '../../engine/clinical-form-engine';
+import { formatNumberedLabel, itemStatusOptions } from '../../engine/clinical-form-engine';
 import { ConditionItem, FieldDefinition, FieldOption, SectionDefinition } from '../../models/clinical-forms.models';
 
 /** A list of items (e.g. medical conditions), each with a status and optional per-item fields. */
@@ -14,6 +14,11 @@ export class ClinicalFormConditionList {
   @Input({ required: true }) model!: ClinicalFormModel;
   @Input({ required: true }) section!: SectionDefinition;
   @Input({ required: true }) field!: FieldDefinition;
+  @Input() itemNumber: number | null = null;
+
+  get displayLabel(): string {
+    return formatNumberedLabel(this.field.label, this.itemNumber);
+  }
 
   get basePath(): string {
     return `${this.section.key}.${this.field.key}`;

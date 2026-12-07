@@ -1,4 +1,5 @@
 import { Component, EventEmitter, Input, OnChanges, Output, signal } from '@angular/core';
+import { resolveOptions } from '../../engine/clinical-form-engine';
 import { ClinicalFormModel } from '../../engine/clinical-form-model';
 import {
   EffectiveSectionAccess,
@@ -69,16 +70,33 @@ export class ClinicalFormRenderer implements OnChanges {
     return !(this.hideConsentSections && section.fields.length > 0 && section.fields.every((f) => f.type === 'consent'));
   }
 
+  /** Sequential 1-based point number across visible non-consent fields in a section. */
+  fieldNumber(model: ClinicalFormModel, section: SectionDefinition, field: FieldDefinition): number | null {
+    if (field.type === 'consent') return null;
+    model.version();
+    let count = 0;
+    for (const candidate of section.fields) {
+      if (candidate.type === 'consent' || !model.isVisible(`${section.key}.${candidate.key}`)) continue;
+      count++;
+      if (candidate.key === field.key) return count;
+    }
+    return null;
+  }
+
   /**
    * Layout like a paper form: short answers (text, dates, selects, patient details, small radio groups)
    * share a row in a responsive grid; lists, tables, notes and consent take the full width.
    */
-  wide(field: FieldDefinition): boolean {
+  wide(field: FieldDefinition, section?: SectionDefinition): boolean {
     if (WIDE_TYPES.has(field.type)) return true;
     if (field.type === 'radio' || field.type === 'yesNoUnknown') {
-      if ((field.options?.length ?? (field.optionSet ? 4 : 3)) > 3) return true;
-      // Descriptive choices ("Sedentary (sitting most of day)") would stack in a narrow cell.
-      return (field.options ?? []).reduce((total, o) => total + o.label.length, 0) > LONG_CHOICES_LENGTH;
+      const options = section && this.definition ? resolveOptions(this.definition, section, field) : (field.options ?? []);
+      if (options.length > 0) {
+        if (options.length > 3) return true;
+        // Descriptive choices ("Sedentary (sitting most of day)") would stack in a narrow cell.
+        return options.reduce((total, o) => total + o.label.length, 0) > LONG_CHOICES_LENGTH;
+      }
+      return !!field.optionSet;
     }
     return false;
   }

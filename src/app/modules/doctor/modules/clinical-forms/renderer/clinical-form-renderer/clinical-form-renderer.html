@@ -11,7 +11,7 @@
         </div>
         <div class="card-body">
           @if (section.description) {
-            <p class="text-muted small cf-wide mb-0" style="white-space: pre-line" data-test="section-description">{{ section.description }}</p>
+            <p class="text-muted small cf-wide mb-1 pb-2 border-bottom" style="white-space: pre-line" data-test="section-description">{{ section.description }}</p>
           }
           @if (m.serverErrorsFor(section.key).length > 0) {
             <div class="alert alert-danger py-2 small cf-wide" data-test="section-errors">
@@ -20,7 +20,8 @@
           }
           @for (field of section.fields; track field.key) {
             @if (visible(m, section, field)) {
-              <app-clinical-form-field [class.cf-wide]="wide(field)" [model]="m" [section]="section" [field]="field" [attachmentHandler]="attachmentHandler" />
+              <app-clinical-form-field [class.cf-wide]="wide(field, section)" [model]="m" [section]="section" [field]="field"
+                [itemNumber]="fieldNumber(m, section, field)" [attachmentHandler]="attachmentHandler" />
             }
           }
         </div>

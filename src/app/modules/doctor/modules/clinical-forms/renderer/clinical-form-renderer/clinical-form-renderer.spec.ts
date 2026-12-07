@@ -6,6 +6,7 @@ import { ClinicalFormModel } from '../../engine/clinical-form-model';
 import { testDefinition } from '../../testing/test-definition';
 import { WEIGHT_MANAGEMENT_INTAKE_V1 } from '../../testing/weight-management-intake-v1.definition';
 import { HAIR_TRANSPLANTATION_CONSENT_V1 } from '../../testing/hair-transplantation-consent-v1.definition';
+import { HAIR_AND_SCALP_HISTORY_V1 } from '../../testing/hair-and-scalp-history-v1.definition';
 import { EffectiveSectionAccess, FormAnswers, FormDefinition, PatientFormContext } from '../../models/clinical-forms.models';
 
 describe('ClinicalFormRenderer', () => {
@@ -122,11 +123,46 @@ describe('ClinicalFormRenderer', () => {
     expect(el().textContent).toContain('My hairline design has been made on my scalp');
   });
 
+  it('renders Hair & Scalp History Form and reveals the 10-point Hair Transplant Consent when Hair Transplant Evaluation is ticked', async () => {
+    await render({ definition: structuredClone(HAIR_AND_SCALP_HISTORY_V1), patient: { gender: 'Female', bindings: { 'patient.fullName': 'Asha Verma' } } });
+    expect(el().querySelectorAll('[data-section]').length).toBe(12);
+    expect(field('patientDeclaration.patientDeclarationConsent')).toBeTruthy();
+    expect(field('patientDeclaration.hairTransplantConsent')).toBeNull();
+
+    const evalBox = el().querySelector<HTMLInputElement>('[data-field="treatmentPlan.planOptions"] input[id$="-hairTransplantEvaluation"]')!;
+    evalBox.click();
+    await settle();
+    const consentBlock = field('patientDeclaration.hairTransplantConsent')!;
+    expect(consentBlock).toBeTruthy();
+    expect(consentBlock.textContent).toContain('10. I have been given sufficient time to ask questions');
+
+    evalBox.click();
+    await settle();
+    expect(field('patientDeclaration.hairTransplantConsent')).toBeNull();
+  });
+
   it('gives descriptive single-choice questions the full row', async () => {
     await render({ definition: structuredClone(WEIGHT_MANAGEMENT_INTAKE_V1) });
     const host = (path: string) => field(path)!.closest('app-clinical-form-field')!;
     expect(host('physicalActivity.dailyActivity').classList).toContain('cf-wide');
     expect(host('physicalActivity.exerciseDaysPerWeek').classList).not.toContain('cf-wide');
+    expect(host('sleepApnea.hasSleepApnea').classList).not.toContain('cf-wide'); // yesNo optionSet has 2 short options
+    expect(host('epworth.dozeSittingReading').classList).toContain('cf-wide');    // dozing optionSet has 4 descriptive options
+  });
+
+  it('numbers visible fields sequentially per section without duplicating hardcoded prefixes', async () => {
+    await render({ definition: structuredClone(WEIGHT_MANAGEMENT_INTAKE_V1) });
+    const snoreLabel = field('epworth.snore')!.querySelector('label')!;
+    expect(snoreLabel.querySelector('[data-test="field-number"]')?.textContent?.trim()).toBe('1.');
+    expect(snoreLabel.textContent).not.toContain('1. 1.');
+    expect(field('epworth.dozeSittingReading')!.querySelector('[data-test="field-number"]')?.textContent?.trim()).toBe('4.');
+  });
+
+  it('numbers checklist and table legends and omits numbers on consent blocks', async () => {
+    await render();
+    expect(field('assessment.history')!.querySelector('[data-test="field-number"]')?.textContent?.trim()).toBe('1.');
+    expect(field('assessment.exercises')!.querySelector('[data-test="field-number"]')?.textContent?.trim()).toBe('5.');
+    expect(field('consent.agree')!.querySelector('[data-test="field-number"]')).toBeNull();
   });
 
   it('shows a conditional field only when its condition is met', async () => {

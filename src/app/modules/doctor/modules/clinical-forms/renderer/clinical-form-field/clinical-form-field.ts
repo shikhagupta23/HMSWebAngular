@@ -1,7 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { AbstractControl, FormControl } from '@angular/forms';
 import { ClinicalFormModel, errorMessage } from '../../engine/clinical-form-model';
-import { resolveOptions } from '../../engine/clinical-form-engine';
+import { formatNumberedLabel, resolveOptions } from '../../engine/clinical-form-engine';
 import { ConsentDefinition, FieldDefinition, FieldOption, SectionDefinition } from '../../models/clinical-forms.models';
 import { ClinicalFormAttachmentHandler } from '../clinical-form-attachment-handler';
 
@@ -28,6 +28,12 @@ export class ClinicalFormField {
   @Input() compact = false;
   /** Upload/view bridge for attachmentList fields (supplied by the hosting page). */
   @Input() attachmentHandler: ClinicalFormAttachmentHandler | null = null;
+  /** Sequential point number within the section; omitted for compact nested fields. */
+  @Input() itemNumber: number | null = null;
+
+  get displayLabel(): string {
+    return formatNumberedLabel(this.field.label, this.itemNumber);
+  }
 
   get fieldPath(): string {
     return this.path ?? `${this.section.key}.${this.field.key}`;

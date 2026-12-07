@@ -1,8 +1,13 @@
 <div class="cf-field" [attr.data-field]="fieldPath" [attr.data-type]="field.type">
   @if (!compact && field.type !== 'conditionList' && field.type !== 'repeater') {
-    <label class="form-label fw-semibold" [attr.for]="inputId">
-      {{ field.label }}
-      @if (isRequired) { <span class="text-danger" aria-hidden="true">*</span> }
+    <label class="form-label fw-semibold" [class.cf-label-row]="itemNumber !== null" [attr.for]="inputId">
+      @if (itemNumber !== null) {
+        <span class="cf-field-num" data-test="field-number">{{ itemNumber }}.</span>
+      }
+      <span>
+        {{ displayLabel }}
+        @if (isRequired) { <span class="text-danger" aria-hidden="true">*</span> }
+      </span>
     </label>
   }
 
@@ -40,7 +45,7 @@
       </select>
     }
     @case ('radio') {
-      <div class="d-flex flex-wrap gap-3" role="radiogroup" [attr.aria-label]="field.label">
+      <div class="d-flex flex-wrap gap-3 cf-choice-group" role="radiogroup" [attr.aria-label]="field.label">
         @for (option of options; track option.value) {
           <div class="form-check">
             <input class="form-check-input" type="radio" [id]="inputId + '-' + option.value" [name]="inputId" [value]="option.value" [formControl]="formControl" />
@@ -50,7 +55,7 @@
       </div>
     }
     @case ('yesNoUnknown') {
-      <div class="d-flex flex-wrap gap-3" role="radiogroup" [attr.aria-label]="field.label">
+      <div class="d-flex flex-wrap gap-3 cf-choice-group" role="radiogroup" [attr.aria-label]="field.label">
         @for (option of options; track option.value) {
           <div class="form-check">
             <input class="form-check-input" type="radio" [id]="inputId + '-' + option.value" [name]="inputId" [value]="option.value" [formControl]="formControl" />
@@ -60,7 +65,7 @@
       </div>
     }
     @case ('checkboxGroup') {
-      <div class="d-flex flex-wrap gap-3" role="group" [attr.aria-label]="field.label">
+      <div class="d-flex flex-wrap gap-3 cf-choice-group" role="group" [attr.aria-label]="field.label">
         @for (option of options; track option.value) {
           <div class="form-check">
             <input class="form-check-input" type="checkbox" [id]="inputId + '-' + option.value" [checked]="isChecked(option.value)"
@@ -71,8 +76,8 @@
       </div>
     }
     @case ('boolean') {
-      <div class="form-check">
-        <input class="form-check-input" type="checkbox" [id]="inputId" [formControl]="formControl" />
+      <div class="form-check d-flex align-items-center gap-2 cf-choice-group mb-0">
+        <input class="form-check-input m-0" type="checkbox" [id]="inputId" [formControl]="formControl" />
         <label class="form-check-label" [attr.for]="inputId">Yes</label>
       </div>
     }
@@ -94,10 +99,10 @@
         [handler]="attachmentHandler" [inputId]="inputId" />
     }
     @case ('conditionList') {
-      <app-clinical-form-condition-list [model]="model" [section]="section" [field]="field" />
+      <app-clinical-form-condition-list [model]="model" [section]="section" [field]="field" [itemNumber]="itemNumber" />
     }
     @case ('repeater') {
-      <app-clinical-form-repeater [model]="model" [section]="section" [field]="field" />
+      <app-clinical-form-repeater [model]="model" [section]="section" [field]="field" [itemNumber]="itemNumber" />
     }
     @default {
       <div class="text-danger small">Unsupported field type: {{ field.type }}</div>

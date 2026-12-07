@@ -23,6 +23,7 @@ import {
   ClinicalAttachmentType,
   ClinicalFormAttachment,
   ClinicalFormConsentRecord,
+  ClinicalFormConsentStatus,
   ClinicalFormConsents,
   ClinicalFormRevisionDetail,
   ClinicalFormRevisionSummary,
@@ -132,6 +133,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
   amendReason = '';
   voidReason = '';
   private model: ClinicalFormModel | null = null;
+  private readonly activeModel = signal<ClinicalFormModel | null>(null);
 
   readonly permissions = computed(() => new Set(this.submission()?.permissions ?? []));
   readonly status = computed(() => this.submission()?.status ?? SubmissionStatus.Draft);
@@ -162,7 +164,13 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
     return status === SubmissionStatus.Draft ? this.permissions().has('FillPatientForms') : this.permissions().has('ClinicalEdit');
   });
   readonly fileAttachments = computed(() => this.attachments().filter((a) => !a.isSignature));
-  readonly missingConsents = computed(() => (this.consents()?.status ?? []).filter((c) => c.required && !c.satisfied));
+  readonly visibleConsentStatuses = computed(() => {
+    const list = this.consents()?.status ?? [];
+    const model = this.activeModel();
+    model?.version();
+    return list.filter((c) => this.isConsentVisible(c.consentType, model));
+  });
+  readonly missingConsents = computed(() => this.visibleConsentStatuses().filter((c) => this.isConsentRequired(c) && !c.satisfied));
 
   /** Bridge for attachmentList fields in the renderer (the renderer itself never calls APIs). */
   readonly attachmentHandler: ClinicalFormAttachmentHandler = {
@@ -289,6 +297,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
 
   onModelReady(model: ClinicalFormModel): void {
     this.model = model;
+    this.activeModel.set(model);
   }
 
   // ------------------------------------------------------------------ actions
@@ -397,6 +406,30 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
 
   consentDefinition(consentType: string): ConsentDefinition | undefined {
     return this.submission()?.definition.consents?.find((c) => c.consentType === consentType);
+  }
+
+  private consentFieldPaths(consentType: string): string[] {
+    const paths: string[] = [];
+    for (const section of this.submission()?.definition.sections ?? []) {
+      for (const field of section.fields) {
+        if (field.type === 'consent' && field.consentType === consentType) paths.push(`${section.key}.${field.key}`);
+      }
+    }
+    return paths;
+  }
+
+  private isConsentVisible(consentType: string, model: ClinicalFormModel | null): boolean {
+    const paths = this.consentFieldPaths(consentType);
+    if (paths.length === 0 || !model) return true;
+    return paths.some((path) => model.isVisible(path));
+  }
+
+  isConsentRequired(consent: ClinicalFormConsentStatus): boolean {
+    if (consent.required) return true;
+    const model = this.activeModel();
+    model?.version();
+    if (!model) return false;
+    return this.consentFieldPaths(consent.consentType).some((path) => model.isVisible(path) && model.isRequired(path));
   }
 
   /** Heading for a consent: the label of the form's consent field (forms may ask for several signed consents). */

@@ -1,7 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { FormArray, FormGroup } from '@angular/forms';
 import { ClinicalFormModel, errorMessage } from '../../engine/clinical-form-model';
-import { DEFAULT_MAX_ROWS } from '../../engine/clinical-form-engine';
+import { DEFAULT_MAX_ROWS, formatNumberedLabel } from '../../engine/clinical-form-engine';
 import { FieldDefinition, SectionDefinition } from '../../models/clinical-forms.models';
 
 /** Repeating rows of columns (e.g. medications, tooth findings, diagnoses). */
@@ -14,6 +14,11 @@ export class ClinicalFormRepeater {
   @Input({ required: true }) model!: ClinicalFormModel;
   @Input({ required: true }) section!: SectionDefinition;
   @Input({ required: true }) field!: FieldDefinition;
+  @Input() itemNumber: number | null = null;
+
+  get displayLabel(): string {
+    return formatNumberedLabel(this.field.label, this.itemNumber);
+  }
 
   get basePath(): string {
     return `${this.section.key}.${this.field.key}`;
