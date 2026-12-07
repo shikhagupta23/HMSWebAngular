@@ -1,11 +1,18 @@
+import { FeatureAccessKeys } from "./feature-access-keys";
+
 export interface MenuItem {
   label: string;
   icon: string;
-route?: string | ((role: string) => string);  roles: string[];
+  route?: string | ((role: string) => string);  roles: string[];
   hidden?: boolean;
   action?: string;   
   expanded?: boolean;
-  children?: MenuItem[];  
+  children?: MenuItem[]; 
+  featureKey?: string; 
+  /** Shown only when the server's Clinical Forms access check (getAccess) reports the feature enabled. */
+  requiresClinicalForms?: boolean;
+  /** Additionally requires this server-reported Clinical Forms permission (e.g. 'ManageHospitalTemplates'). */
+  clinicalFormsPermission?: string;
 }
 
 export const MENU_ITEMS: MenuItem[] = [
@@ -34,7 +41,7 @@ export const MENU_ITEMS: MenuItem[] = [
     roles: ["Admin"]
   },
   {
-    label: "My Patients",
+    label: "Patients",
     icon: "fa-solid fa-user-injured",
     route: "/patient/allpatient",
     roles: ["Doctor", "Receptionist", "Admin"]
@@ -55,60 +62,76 @@ export const MENU_ITEMS: MenuItem[] = [
     label: "FollowUp Appointments",
     icon: "fa-solid fa-clock-rotate-left",
     route: "/superadmin/upcoming-followup",
-    roles: ["Admin", "Receptionist", "Doctor"]
+    roles: ["Admin", "Receptionist", "Doctor"],
+    featureKey: FeatureAccessKeys.UpcomingFollowUp
   },  
+  {
+    label: "Clinical Forms",
+    icon: "fa-solid fa-file-waveform",
+    route: "/clinical-forms",
+    roles: ["Doctor", "Receptionist", "Admin"],
+    requiresClinicalForms: true
+  },
+  {
+    label: "Clinical Forms Configuration",
+    icon: "fa-solid fa-sliders",
+    route: "/clinical-forms/configuration",
+    roles: ["Admin"],
+    requiresClinicalForms: true,
+    clinicalFormsPermission: "ManageHospitalTemplates"
+  },
   {
     label: "Invoice",
     icon: "fa-solid fa-receipt",
     route: "/invoice",
-    roles: ["Receptionist"]
+    roles: ["Admin", "Receptionist"]
   },  
-  {
-    label: "Prescriptions",
+    {
+    label: "Prescription Helper Values",
     icon: "fa-solid fa-file-medical",
-    route: "/doctor/prescription/add",
-    roles: []
+    route: "/prescription/prescriptionhelepervalues",
+    roles: ["Doctor"]
   },
  {
   label: "Drug Management",
   icon: "fas fa-pills",
-  roles: ["Receptionist", "Doctor","Admin"],
+  roles: ["Admin", "Receptionist", "Doctor"],
   children: [
     {
       label: "Drug",
       icon: "fas fa-pills",
       route: "/drugmanagement/drug",
-      roles: ["Receptionist", "Doctor","Admin"]
+      roles: ["Admin","Receptionist", "Doctor"]
     },
     {
       label: "Drug Dose",
       icon: "fas fa-syringe",
       route: "/drugmanagement/drugdose",
-      roles: ["Receptionist", "Doctor","Admin"]
+      roles: ["Admin","Receptionist", "Doctor"]
     },
     {
       label: "Drug Advice",
       icon: "fas fa-notes-medical",
       route: "/drugmanagement/drugadvice",
-      roles: ["Receptionist", "Doctor","Admin"]
+      roles: ["Admin","Receptionist", "Doctor"]
     },
     {
       label: "Drug Strength",
       icon: "fas fa-weight-hanging",
       route: "/drugmanagement/drugstrength",
-      roles: ["Receptionist", "Doctor","Admin"]
+      roles: ["Admin","Receptionist", "Doctor"]
     },
     {
       label: "Drug Type",
       icon: "fas fa-capsules",
       route: "/drugmanagement/drugtype",
-      roles: ["Receptionist", "Doctor","Admin"]
+      roles: ["Admin","Receptionist", "Doctor"]
     },
     {
       label: "Drug Duration",
       icon: "fas fa-hourglass-half",
       route: "/drugmanagement/drugduration",
-      roles: ["Receptionist", "Doctor","Admin"]
+      roles: ["Admin","Receptionist", "Doctor"]
     }
   ]
 },
@@ -135,12 +158,18 @@ export const MENU_ITEMS: MenuItem[] = [
     label: "Feature Assignment",
     icon: "fa-solid fa-user-gear",
     route: "/superadmin/feature-assignment",
-    roles: ["SuperAdmin"]
+    roles: ["SuperAdmin", "Admin"]
   },
   {
     label: "Package Management",
     icon: "fa-solid fa-kit-medical",
     route: "/superadmin/package",
+    roles: ["SuperAdmin"]
+  },
+  {
+    label: "Form Builder",
+    icon: "fa-solid fa-pen-ruler",
+    route: "/superadmin/clinical-forms",
     roles: ["SuperAdmin"]
   },
   {

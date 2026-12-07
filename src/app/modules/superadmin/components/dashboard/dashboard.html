@@ -1,269 +1,391 @@
-<!--  Admin Dashboard -->
-							<div class="page-wrapper" *ngIf="isAdmin">
-			
-                <div class="content container-fluid">
-					
-					<!-- Page Header -->
-					<div class="page-header">
-						<div class="row">
-							<div class="col-sm-12">
-								<h3 class="page-title">Welcome Admin!</h3>
-								<ul class="breadcrumb">
-									<li class="breadcrumb-item active">Dashboard</li>
-								</ul>
-							</div>
-						</div>
-					</div>
-					<!-- /Page Header -->
+<!-- Dashboard Tabs -->
+<ul class="nav nav-pills mb-4 dashboard-tabs">
+  <li class="nav-item">
+    <button class="nav-link" [class.active]="activeTab === 'today'" (click)="changeTab('today')">
+      Today
+    </button>
+  </li>
 
-					<div class="row">
-						<div class="col-xl-3 col-sm-6 col-12">
-							<div class="card">
-								<div class="card-body">
-									<div class="dash-widget-header">
-										
-										<div class="dash-count">
-											<h3>{{ doctorsCount }}</h3>
-										</div>
-									</div>
-									<div class="dash-widget-info">
-										<h6 class="text-muted">Doctors</h6>
-										<div class="progress progress-sm">
-											<div class="progress-bar bg-primary w-50"></div>
-										</div>
-									</div>
-								</div>
-							</div>
-						</div>
-						<div class="col-xl-3 col-sm-6 col-12">
-							<div class="card">
-								<div class="card-body">
-									<div class="dash-widget-header">
-										
-										<div class="dash-count">
-											<h3>{{ patientsCount }}</h3>
-										</div>
-									</div>
-									<div class="dash-widget-info">
-										
-										<h6 class="text-muted">Patients</h6>
-										<div class="progress progress-sm">
-											<div class="progress-bar bg-success w-50"></div>
-										</div>
-									</div>
-								</div>
-							</div>
-						</div>
-						<div class="col-xl-3 col-sm-6 col-12">
-							<div class="card">
-								<div class="card-body">
-									<div class="dash-widget-header">
-										
-										<div class="dash-count">
-											<h3>{{ appointmentsCount }}</h3>
-										</div>
-									</div>
-									<div class="dash-widget-info">
-										
-										<h6 class="text-muted">Appointment</h6>
-										<div class="progress progress-sm">
-											<div class="progress-bar bg-danger w-50"></div>
-										</div>
-									</div>
-								</div>
-							</div>
-						</div>
-						<div class="col-xl-3 col-sm-6 col-12">
-							<div class="card">
-								<div class="card-body">
-									<div class="dash-widget-header">
-										
-										<div class="dash-count">
-											<h3>&#8377; {{ revenueTotal }}</h3>
-										</div>
-									</div>
-									<div class="dash-widget-info">
-										
-										<h6 class="text-muted">Revenue</h6>
-										<div class="progress progress-sm">
-											<div class="progress-bar bg-warning w-50"></div>
-										</div>
-									</div>
-								</div>
-							</div>
-						</div>
-					</div>
-					
-					<div class="row">
-						<div class="col-md-6 d-flex">
-						
-							<!-- Recent Orders -->
-							<div class="card card-table flex-fill">
-								<div class="card-header">
-									<h4 class="card-title">Doctors List</h4>
-								</div>
-								<div class="card-body">
-									<div class="table-responsive">
-										<table class="table table-hover table-center mb-0">
-											<thead>
-												<tr>
-													<th>Doctor Name</th>
-													<th>Email</th>
-													<th>Contact No.</th>
-												</tr>
-											</thead>
-											<tbody>
-												<tr *ngFor="let d of doctorList">
-													<td>
-														<h2 class="table-avatar">
-															<span class="avatar avatar-sm me-2 d-flex align-items-center justify-content-center" style="background:#f5f6fa; border-radius:50%; width:32px; height:32px;">
-																<i class="feather feather-home"></i>
-															</span>
-															<a >{{ d?.doctorName || d?.fullName || d?.name || d?.userName || '—' }}</a>
-														</h2>
-													</td>
-													<td>{{ d?.email }}</td>
-													<td>{{ d?.phone }}</td>
-													
-												</tr>
-											</tbody>
-										</table>
-									</div>
-								</div>
-							</div>
-							<!-- /Recent Orders -->
-							
-						</div>
-						<div class="col-md-6 d-flex">
-						
-							<!-- Feed Activity -->
-							<div class="card  card-table flex-fill">
-								<div class="card-header">
-									<h4 class="card-title">Patients List</h4>
-								</div>
-								<div class="card-body">
-									<div class="table-responsive">
-										<table class="table table-hover table-center mb-0">
-											<thead>
-												<tr>													
-													<th>Patient Name</th>
-													<th>Phone</th>
-													<th>DOB</th>
-													<th>Gender</th>													
-												</tr>
-											</thead>
-											<tbody>
-												<tr *ngFor="let p of patientList">
-													<td>
-														<h2 class="table-avatar">
-															<a  class="avatar avatar-sm me-2"><img class="avatar-img rounded-circle" src="assets/img/patients/patient1.jpg" alt="User Image"></a>
-															<a >{{ p?.patientName || p?.fullName || p?.name || p?.userName || '—' }}</a>
-														</h2>
-													</td>
-													<td>{{ p?.phone || p?.phoneNumber || p?.mobile || '—' }}</td>
-													<td>{{ p?.dob | date:'dd-MM-yyyy' }}</td>
-													<td>{{ p?.gender}}</td>
-												</tr>
-											</tbody>
-										</table>
-									</div>
-								</div>
-							</div>
-							<!-- /Feed Activity -->
-							
-						</div>
-					</div>
-					<div class="row">
-						<div class="col-md-12">
-						
-							<!-- Recent Orders -->
-							<div class="card card-table">
-								<div class="card-header">
-									<h4 class="card-title">Appointment List</h4>
-								</div>
-								<div class="card-body">
-									<div class="table-responsive">
-										<table class="table table-hover table-center mb-0">
-											<thead>
-												<tr>
-													<th>Doctor Name</th>
-													<th>Patient Name</th>
-													<th>Apointment Time</th>
-													<th>Visit Reason</th>
-												</tr>
-											</thead>
-											<tbody>
-												<tr *ngFor="let a of appointmentList">
-													<td>
-														<h2 class="table-avatar">
-															<a href="profile.html" class="avatar avatar-sm me-2"><img class="avatar-img rounded-circle" src="assets/img/doctors/doctor-thumb-01.jpg" alt="User Image"></a>
-															<a href="profile.html">{{ a?.doctorName || a?.doctor || a?.doctorFullName || '—' }}</a>
-														</h2>
-													</td>
-													<td>
-														<h2 class="table-avatar">
-															<a href="profile.html" class="avatar avatar-sm me-2"><img class="avatar-img rounded-circle" src="assets/img/patients/patient1.jpg" alt="User Image"></a>
-															<a href="profile.html">{{ a?.patientName || a?.patient || a?.fullName || '—' }}</a>
-														</h2>
-													</td>
-													<td>{{ a?.appointmentDate | date:'dd-MM-yyyy hh:mm a' }} </td>
-													<td>{{ a?.visitReason}}</td>
-												</tr>
-											</tbody>
-										</table>
-									</div>
-								</div>
-							</div>
-							<!-- /Recent Orders -->
-							
-						</div>
-					</div>
-					
-				</div>			
+  <li class="nav-item">
+    <button class="nav-link" [class.active]="activeTab === 'overall'" (click)="changeTab('overall')">
+      Overall
+    </button>
+  </li>
+</ul>
+
+<div class="row mb-4" *ngIf="activeTab === 'today' || activeTab === 'overall'">
+  <div class="col-12">
+    <h5 class="mb-3 fw-bold">{{ activeTab === 'today' ? "Today's Overview" : 'Overall Overview' }}</h5>
+  </div>
+  @if(isSuperAdmin){
+  <div class="col-xl-3 col-md-6 mb-3">
+    <div class="dashboard-widget-box cursor" (click)="navigateByCard('hospital')">
+      <div class="dashboard-content-info">
+        <h6>Registered Hospitals</h6>
+        <h4>{{ totalHospitals }}</h4>
+      </div>
+      <div class="dashboard-widget-icon">
+        <span class="dash-icon-box appointment-info">
+          <i class="fa-solid fa-hospital"></i>
+        </span>
+      </div>
+    </div>
+  </div>
+  }
+  @if(isAdmin){
+  <div class="col-xl-3 col-md-6 mb-3">
+     <div class="dashboard-widget-box cursor-pointer" data-bs-toggle="modal" data-bs-target="#activeDoctorsModal">
+      <div class="dashboard-content-info">
+        <h6>Active Doctors</h6>
+        <h4>{{ totalDoctors }}</h4>
+      </div>
+      <div class="dashboard-widget-icon">
+        <span class="dash-icon-box appointment-info">
+          <!-- Doctor Icon -->
+          <i class="fa-solid fa-user-doctor"></i>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3 col-md-6 mb-3">
+    <div class="dashboard-widget-box cursor" (click)="navigateByCard('patients')">
+      <div class="dashboard-content-info">
+        <h6>Patients</h6>
+        <h4>{{ totalPatients }}</h4>
+      </div>
+      <div class="dashboard-widget-icon">
+        <span class="dash-icon-box appointment-info">
+          <!-- Patients Icon -->
+          <i class="fa-solid fa-users"></i>
+        </span>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-xl-3 col-md-6 mb-3">
+    <div class="dashboard-widget-box cursor" (click)="navigateByCard('appointments')">
+      <div class="dashboard-content-info">
+        <h6>Appointments</h6>
+        <h4>{{ totalAppointments }}</h4>
+      </div>
+      <div class="dashboard-widget-icon">
+        <span class="dash-icon-box appointment-info">
+          <!-- Appointment Icon -->
+          <i class="fa-solid fa-calendar-check"></i>
+        </span>
+      </div>
+    </div>
+  </div>
+  	<div class="col-xl-3 col-md-6 mb-3">
+		<div class="dashboard-widget-box cursor" (click)="navigateByCard('scheduled')">
+			<div class="dashboard-content-info">
+				<h6>Scheduled Appointments</h6>
+				<h4>{{ scheduledAppointments }}</h4>
 			</div>
-			<!-- / Admin Dashboard -->
-			<!-- SuperAdmin Dashboard -->
-<div class="page-wrapper" *ngIf="isSuperAdmin">
-  <div class="content container-fluid">
+			<div class="dashboard-widget-icon">
+				<span class="dash-icon-box appointment-info">
+					<i class="fa-solid fa-calendar-plus"></i>
+				</span>
+			</div>
+		</div>
+	</div>
+	<div class="col-xl-3 col-md-6 mb-3 ">
+		<div class="dashboard-widget-box cursor" (click)="navigateByCard('completed')">
+			<div class="dashboard-content-info">
+				<h6>Completed Appointments</h6>
+				<h4>{{ completedAppointments }}</h4>
+			</div>
+			<div class="dashboard-widget-icon">
+				<span class="dash-icon-box appointment-info">
+					<i class="fa-solid fa-circle-check"></i>
+				</span>
+			</div>
+		</div>
+	</div>
+	<div class="col-xl-3 col-md-6 mb-3">
+		<div class="dashboard-widget-box cursor" (click)="navigateByCard('ongoing')">
+			<div class="dashboard-content-info">
+				<h6>OnGoing Appointments</h6>
+				<h4>{{ ongoingAppointments }}</h4>
+			</div>
+			<div class="dashboard-widget-icon">
+				<span class="dash-icon-box appointment-info">
+					<i class="fa-solid fa-clock"></i>
+				</span>
+			</div>
+		</div>
+	</div>
+	<div class="col-xl-3 col-md-6 mb-3">
+		<div class="dashboard-widget-box cursor" (click)="navigateByCard('cancelled')">
+			<div class="dashboard-content-info">
+				<h6>Cancelled Appointments</h6>
+				<h4>{{ cancelledAppointments }}</h4>
+			</div>
+			<div class="dashboard-widget-icon">
+				<span class="dash-icon-box appointment-info">
+					<i class="fa-solid fa-calendar-xmark"></i>
+				</span>
+			</div>
+		</div>
+	</div>
 
-    <!-- Page Header -->
-    <div class="page-header">
-      <div class="row">
-        <div class="col-sm-12">
-          <h3 class="page-title">Welcome Super Admin!</h3>
-          <ul class="breadcrumb">
-            <li class="breadcrumb-item active">Dashboard</li>
-          </ul>
-        </div>
+  <div class="col-xl-3 col-md-6 mb-3">
+    <div class="dashboard-widget-box cursor">
+      <div class="dashboard-content-info">
+        <h6>Revenue</h6>
+        <h4>₹{{ totalRevenue }}</h4>
+      </div>
+      <div class="dashboard-widget-icon">
+        <span class="dash-icon-box appointment-info">
+          <!-- Revenue Icon -->
+          <i class="fa-solid fa-indian-rupee-sign"></i>
+        </span>
       </div>
     </div>
-    <!-- /Page Header -->
+  </div>
 
-    <!-- Stats Row -->
-    <div class="row">
-      <div class="col-xl-3 col-sm-6 col-12">
-        <div class="card">
-          <div class="card-body">
-            <div class="dash-widget-header">
-             
-              <div class="dash-count">
-                <h3>{{ hospitalCount }}</h3>
-              </div>
-            </div>
-            <div class="dash-widget-info">
-              <h6 class="text-muted">Total Hospitals</h6>
-              <div class="progress progress-sm">
-                <div class="progress-bar bg-primary w-75"></div>
-              </div>
-            </div>
-          </div>
-        </div>
+  <div class="col-xl-3 col-md-6 mb-3">
+    <div class="dashboard-widget-box cursor-pointer" data-bs-toggle="modal" data-bs-target="#activePackagesModal">
+      <div class="dashboard-content-info">
+        <h6>Assigned Packages</h6>
+        <h4>{{ packageCount }}</h4>
+      </div>
+      <div class="dashboard-widget-icon">
+        <span class="dash-icon-box appointment-info">
+          <i class="fa-solid fa-boxes-stacked"></i>
+        </span>
       </div>
     </div>
+  </div>
 
-    
+  <!-- Active Packages Modal -->
+<div class="modal fade" id="activePackagesModal" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
 
+      <div class="modal-header">
+        <h5 class="modal-title">Assigned Packages ({{ packageCount }})</h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <table class="table table-striped">
+          <thead>
+            <tr>
+              <th>Package Name</th>
+              <th>Start Date</th>
+              <th>End Date</th>
+              <th>Price</th>
+              <th>Duration</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <!-- Loop through paginated packages ONLY -->
+            <tr *ngFor="let pkg of paginatedPackages">
+              <td>{{ pkg?.name || 'N/A' }}</td>
+              <td>
+                <ng-container *ngIf="parseDate(pkg?.startDate); else noStartDate">
+                  {{ parseDate(pkg.startDate) | date: 'dd MMM yyyy' }}
+                </ng-container>
+                <ng-template #noStartDate>N/A</ng-template>
+              </td>
+              <td>
+                <ng-container *ngIf="parseDate(pkg?.endDate); else noEndDate">
+                  {{ parseDate(pkg.endDate) | date: 'dd MMM yyyy' }}
+                </ng-container>
+                <ng-template #noEndDate>N/A</ng-template>
+              </td>
+              <td>₹{{ pkg?.price || 0 }}</td>
+              <td>{{ pkg?.duration || 0 }} days</td>
+            </tr>
+
+            <!-- Show if no packages -->
+            <tr *ngIf="paginatedPackages.length === 0">
+              <td colspan="5" class="text-center text-muted py-4">
+                No assign packages found
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- Pagination Controls -->
+        <div class="d-flex justify-content-between align-items-center mt-3" *ngIf="totalPages > 1">
+          <!-- Previous Button -->
+          <button class="btn btn-sm btn-outline-primary" (click)="previousPage()" [disabled]="currentPage === 1">
+            <i class="fa-solid fa-chevron-left"></i> Previous
+          </button>
+
+          <!-- Page Info -->
+          <span class="text-muted">
+            Page {{ currentPage }} of {{ totalPages }}
+          </span>
+
+          <!-- Next Button -->
+          <button class="btn btn-sm btn-outline-primary" (click)="nextPage()" [disabled]="currentPage === totalPages">
+            Next <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+
+        <!-- Page Number Buttons (optional) -->
+        <div class="d-flex justify-content-center gap-2 mt-3" *ngIf="totalPages > 1 && totalPages <= 10">
+          <button *ngFor="let page of pageNumbers" class="btn btn-sm" 
+            [class.btn-primary]="page === currentPage"
+            [class.btn-outline-secondary]="page !== currentPage" 
+            (click)="goToPage(page)">
+            {{ page }}
+          </button>
+        </div>
+
+      </div>
+
+    </div>
   </div>
 </div>
 
-				 
+  <!-- InActive User-->
+  <div class="col-xl-3 col-md-6 mb-3">
+    <div class="dashboard-widget-box cursor-pointer" data-bs-toggle="modal" data-bs-target="#inactiveUsersModal">
+
+      <div class="dashboard-content-info">
+        <h6>InActive Users</h6>
+        <h4>{{ inactiveUserCount }}</h4>
+      </div>
+
+      <div class="dashboard-widget-icon">
+        <span class="dash-icon-box inactive-user-info">
+          <i class="fa-solid fa-user-slash"></i>
+        </span>
+      </div>
+
+    </div>
+  </div>
+
+    <div class="modal fade" id="inactiveUsersModal" tabindex="-1">
+    <div class="modal-dialog modal-md modal-dialog-centered">
+      <div class="modal-content">
+
+        <div class="modal-header">
+          <h5 class="modal-title">InActive Users ({{ inactiveUserCount }})</h5>
+          <button class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+
+        <div class="modal-body">
+          <table class="table table-striped">
+            <thead>
+              <tr>
+                <th>User Name</th>
+                <th>Role</th>
+              </tr>
+            </thead>
+
+            <tbody>
+              <!-- Loop through paginated packages ONLY -->
+              <tr *ngFor="let pkg of paginatedUsers">
+                <td>{{ pkg.fullName }}</td>
+                <td>{{ pkg.role }}</td>
+              </tr>
+
+              <!-- Show if no packages -->
+              <tr *ngIf="paginatedUsers.length === 0">
+                <td colspan="5" class="text-center text-muted py-4">
+                  No inactive user found
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <!-- Pagination Controls -->
+          <div class="d-flex justify-content-between align-items-center mt-3" *ngIf="totalPages > 1">
+            <!-- Previous Button -->
+            <button class="btn btn-sm btn-outline-primary" (click)="previousPage()" [disabled]="currentPage === 1">
+              <i class="fa-solid fa-chevron-left"></i> Previous
+            </button>
+
+            <!-- Page Info -->
+            <span class="text-muted">
+              Page {{ currentPage }} of {{ totalPages }}
+            </span>
+
+            <!-- Next Button -->
+            <button class="btn btn-sm btn-outline-primary" (click)="nextPage()" [disabled]="currentPage === totalPages">
+              Next <i class="fa-solid fa-chevron-right"></i>
+            </button>
+          </div>
+
+          <!-- Page Number Buttons (optional) -->
+          <div class="d-flex justify-content-center gap-2 mt-3" *ngIf="totalPages > 1 && totalPages <= 10">
+            <button *ngFor="let page of pageNumbers" class="btn btn-sm" [class.btn-primary]="page === currentPage"
+              [class.btn-outline-secondary]="page !== currentPage" (click)="goToPage(page)">
+              {{ page }}
+            </button>
+          </div>
+
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- Active Doctors Modal -->
+<div class="modal fade" id="activeDoctorsModal" tabindex="-1">
+  <div class="modal-dialog modal-md modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Active Doctors ({{ doctorsList.length }})</h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+
+      <div class="modal-body">
+        <table class="table table-striped">
+          <thead>
+            <tr>
+              <th>Doctor Name</th>
+              <th>Phone Number</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            <tr *ngFor="let doctor of paginatedDoctors">
+              <td>{{ doctor?.name || 'N/A' }}</td>
+              <td>{{ doctor?.phone || 'N/A' }}</td>
+            </tr>
+
+            <tr *ngIf="doctorsList.length === 0">
+              <td colspan="2" class="text-center text-muted py-4">
+                No active doctors found
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <!-- Pagination Controls for Doctors -->
+        <div class="d-flex justify-content-between align-items-center mt-3" *ngIf="doctorsTotalPages > 1">
+          <button class="btn btn-sm btn-outline-primary" (click)="previousDoctorsPage()" [disabled]="doctorsCurrentPage === 1">
+            <i class="fa-solid fa-chevron-left"></i> Previous
+          </button>
+
+          <span class="text-muted">
+            Page {{ doctorsCurrentPage }} of {{ doctorsTotalPages }}
+          </span>
+
+          <button class="btn btn-sm btn-outline-primary" (click)="nextDoctorsPage()" [disabled]="doctorsCurrentPage === doctorsTotalPages">
+            Next <i class="fa-solid fa-chevron-right"></i>
+          </button>
+        </div>
+
+        <div class="d-flex justify-content-center gap-2 mt-3" *ngIf="doctorsTotalPages > 1 && doctorsTotalPages <= 10">
+          <button *ngFor="let page of doctorsPageNumbers" class="btn btn-sm" 
+            [class.btn-primary]="page === doctorsCurrentPage"
+            [class.btn-outline-secondary]="page !== doctorsCurrentPage" 
+            (click)="goToDoctorsPage(page)">
+            {{ page }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+  }
+</div>

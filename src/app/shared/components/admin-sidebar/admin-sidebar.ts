@@ -1,7 +1,10 @@
-import { Component, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../../modules/auth/services/auth-service';
 import { MENU_ITEMS, MenuItem } from '../../constants/menu.config';
 import { AsidebarService } from '../asidebar/services/asidebar-service';
+import { MenuService } from '../../services/menu-service';
+import { ClinicalFormsAccessService } from '../../../modules/doctor/modules/clinical-forms/services/clinical-forms-access-service';
 @Component({
   selector: 'app-admin-sidebar',
   standalone: false,
@@ -9,16 +12,37 @@ import { AsidebarService } from '../asidebar/services/asidebar-service';
   styleUrl: './admin-sidebar.scss',
 })
 export class AdminSidebar {
- private authService = inject(AuthService);
+  private authService = inject(AuthService);
   private asidebarService = inject(AsidebarService);
+  private menuService = inject(MenuService);
+  private clinicalFormsAccess = inject(ClinicalFormsAccessService);
+  private cdr = inject(ChangeDetectorRef);
+  private destroyRef = inject(DestroyRef);
+
   activeMenu: string | null = null;
   doctorDetails: any = null;
   menu:MenuItem[] = [];
   role: string='';
+  userName = '';
+
+  get userInitials(): string {
+    const name = (this.userName || this.role || 'U').trim();
+    const parts = name.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].charAt(0).toUpperCase();
+    return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  }
+
   ngOnInit(): void {
     this.role = this.authService.getUserRole() ?? '';
-    this.menu = MENU_ITEMS.filter(m => m.roles.includes(this.role));
+    this.userName = this.authService.currentUser?.userName ?? '';
+    this.menu = this.menuService.getFilteredMenu(MENU_ITEMS);
     this.loadDoctorDetails();
+
+    // Clinical Forms visibility is verified by the server; refresh the menu once it is known.
+    this.clinicalFormsAccess.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.menu = this.menuService.getFilteredMenu(MENU_ITEMS);
+      this.cdr.markForCheck();
+    });
   }
 
   loadDoctorDetails(){
@@ -27,7 +51,6 @@ export class AdminSidebar {
 
         this.asidebarService.getDoctorDetailsById(doctorId).subscribe({
           next:(response: any) => {
-            console.log("Doctor Details : ", response );
               if (response.isSuccess) {
                 this.doctorDetails = response.data;
               }

@@ -8,14 +8,14 @@ export const ApiEndpoints = {
       `${API_BASE_URL}/HospitalAPI/Get?page=${page}&pageSize=${pageSize}&searchTerm=${search}`,
     ADD: `${API_BASE_URL}/HospitalAPI/Post`,
     UPDATE: `${API_BASE_URL}/HospitalAPI/Put`,
-    UPDATE_STATUS: `${API_BASE_URL}/HospitalAPI/toggle-hospital-status`,
+    UPDATE_STATUS: `${API_BASE_URL}/HospitalAPI/togglehospitalstatus`,
     GETUSERSBYHOPITALID: `${API_BASE_URL}/ApplicationUserAPI/getUserListByHospitalId`,
   },
   User: {
-    GET: (page: number, pageSize: number, search: string) =>
-      `${API_BASE_URL}/ApplicationUserAPI/Get?page=${page}&pageSize=${pageSize}&searchTerm=${search}`,
+    GET: (page: number, pageSize: number, search: string, role: string) =>
+      `${API_BASE_URL}/ApplicationUserAPI/Get?page=${page}&pageSize=${pageSize}&searchTerm=${search}&filterRole=${role}`,
     ADD: `${API_BASE_URL}/ApplicationUserAPI/CreateUser`,
-    UPDATE_STATUS: `${API_BASE_URL}/ApplicationUserAPI/toggle-user-status`,
+    UPDATE_STATUS: `${API_BASE_URL}/ApplicationUserAPI/toggleuserstatus`,
     UPDATE: `${API_BASE_URL}/ApplicationUserAPI/UpdateUser`,
      GET_BY_ID: (id: string) =>
     `${API_BASE_URL}/ApplicationUserAPI/Get/${id}`,
@@ -26,6 +26,10 @@ export const ApiEndpoints = {
     REFRESH_TOKEN: `${API_BASE_URL}/auth/refresh-token`,
      FORGOT_PASSWORD: `${API_BASE_URL}/Auth/forgotPassword`,
     VERIFY_OTP: `${API_BASE_URL}/Auth/verifyOTP`
+  },
+  USER_DEVICE: {
+    REGISTER: `${API_BASE_URL}/UserDevice/register`,
+    LOGOUT: `${API_BASE_URL}/Auth/logout`
   },
   APPOINTMENT: {
     GET: `${API_BASE_URL}/AppointmentAPI/Get`,
@@ -90,9 +94,12 @@ export const ApiEndpoints = {
     GetPrescriptionByAppointmentId: `${API_BASE_URL}/PrescriptionApi/prescription`,
     UpdateAppointment: `${API_BASE_URL}/Hub/UpdateAppointmentStatus`,
     SAVE_DEPARTMENT: `${API_BASE_URL}/DoctorAPI/saveDoctorDepartment`,
+    updateDoctorProfile: `${API_BASE_URL}/DoctorAPI/updateDoctorProfile`,
   },
   DASHBOARD: {
-    GETDASHBOARDDATA: `${API_BASE_URL}/DashboardAPI/todayappointments`,
+    GETDASHBOARDDATA: `${API_BASE_URL}/DashboardAPI/dashBoardSummary`,
+    DASHBOARDSUMMARY: `${API_BASE_URL}/DashboardAPI/dashBoardSummary`,
+    GETINACTIVE_USER: `${API_BASE_URL}/ApplicationUserAPI/getInActiveUser`,
   },
   INVOICE: {
     GETINVOICEDATA: `${API_BASE_URL}/Invoice/getAll`,
@@ -103,7 +110,9 @@ export const ApiEndpoints = {
     GET_LAB_FEES_BY_ID: `${API_BASE_URL}/LabTest/getLabFeesById`,
     GET_LAB_FEES_BY_AppointmentID: `${API_BASE_URL}/LabTest/getLabFeesByAppointmentId`,
     CREATE_INVOICE: `${API_BASE_URL}/Invoice/createInvoice`,
-    CREATE_PAYMENT: `${API_BASE_URL}/Invoice/createPayment`
+    CREATE_PAYMENT: `${API_BASE_URL}/Invoice/createPayment`,
+    PRINT_INVOICE: `${API_BASE_URL}/Invoice/print-invoice`,
+    GET_REMAINING_AMOUNT: `${API_BASE_URL}/Invoice/getRemainingAmount`
   },
   PROFILE: {
     GETPROFILE: `${API_BASE_URL}/ProfileAPI/getProfile`,
@@ -112,9 +121,16 @@ export const ApiEndpoints = {
 
   PRESCRIPTION: {
     GET_MASTER: `${API_BASE_URL}/SelectAPI/getPrescriptionHelperMaster`,
-    GET_VALUES: `${API_BASE_URL}/PrescriptionApi/getPrescriptionHelperValues/`, // + masterId
+    GET_VALUES: (masterId: string) =>
+      `${API_BASE_URL}/PrescriptionApi/getPrescriptionHelperValues/${masterId}`,
     SAVE: `${API_BASE_URL}/PrescriptionApi/savePrescription`,
-    PRINT_HTML: (appointmentId: string) =>`${API_BASE_URL}/PrescriptionApi/print/html/${appointmentId}`
+    PRINT_HTML: (appointmentId: string) =>`${API_BASE_URL}/PrescriptionApi/print/html/${appointmentId}`,
+    SAVE_PRESCRIPTION_HELPER_VALUES: `${API_BASE_URL}/PrescriptionApi/savePrescriptionHelperValues`,
+    UPDATE_PRESCRIPTION_HELPER_VALUES:
+      `${API_BASE_URL}/PrescriptionApi/prescription-update`,
+
+    DELETE_PRESCRIPTION_HELPER_VALUES: (id: string) =>
+      `${API_BASE_URL}/PrescriptionApi/prescription-helper/${id}`,
   },
   FEATURE: {
     GET: (page: number, pageSize: number, search?: string) =>
@@ -122,6 +138,9 @@ export const ApiEndpoints = {
         search ? '&searchTerm=' + encodeURIComponent(search) : ''
       }`,
     SAVE: `${API_BASE_URL}/FeatureAPI/save`,
+    UPDATE: `${API_BASE_URL}/FeatureAPI/updateFeature`,
+    DELETE: (featureId: string) =>
+      `${API_BASE_URL}/FeatureAPI/deleteFeature?featureId=${featureId}`,
   },
   FEATURE_ACCESS: {
     GET: (page: number, pageSize: number, search?: string) =>
@@ -130,6 +149,8 @@ export const ApiEndpoints = {
       }`,
     SAVE: `${API_BASE_URL}/FeatureAccessAPI/saveFeatureAccess`,
     UPDATE_STATUS: `${API_BASE_URL}/FeatureAccessAPI/updateStatus`,
+    SAVE_WHATSAPP_FEATURE_DETAIL: `${API_BASE_URL}/FeatureAccessAPI/saveWhatsAppFeatureDetail`,
+    GET_WHATSAPP_FEATURE_DETAIL: `${API_BASE_URL}/FeatureAccessAPI/getWhatsAppFeatureDetail`,
   },
   SELECT: {
     GET_HOSPITAL_LIST: `${API_BASE_URL}/SelectAPI/getHospital?role=admin`,
@@ -156,10 +177,10 @@ export const ApiEndpoints = {
 
     ADD: `${API_BASE_URL}/LabTest/Post`,
 
-    UPDATE: `${API_BASE_URL}/LabTest/Put`,
+    UPDATE: `${API_BASE_URL}/LabTest/UpdateLabTest`,
 
-    DELETE: (id: string) =>
-      `${API_BASE_URL}/LabTest/Delete?id=${id}`,
+    DELETE: (labTestId: string) =>
+      `${API_BASE_URL}/LabTest/DeleteLabTest?labTestId=${labTestId}`,
   },
    PACKAGE: {
     GET: (page: number, pageSize: number) =>
@@ -167,7 +188,7 @@ export const ApiEndpoints = {
 
     ADD: `${API_BASE_URL}/Package/createPackage`,
 
-    UPDATE: `${API_BASE_URL}/Package/Put`,
+    UPDATE: `${API_BASE_URL}/Package/updatePackage`,
 
     CHANGE_STATUS: (id: string, isActive: boolean) =>
       `${API_BASE_URL}/Package/activate-deactivate?id=${id}&isActive=${isActive}`,
@@ -177,6 +198,9 @@ export const ApiEndpoints = {
 
     GET_PACKAGE_DROPDOWN: 
       `${API_BASE_URL}/HospitalPackage/GetAllPackageDropdown`,
+
+    GET_ACTIVE_PACKAGE: 
+      `${API_BASE_URL}/Package/getAllActivePackages`,  
   },
 
   HOSPITAL_PACKAGE: {
@@ -212,6 +236,55 @@ export const ApiEndpoints = {
     GET_ALL: (page: number, pageSize: number) =>
       `${API_BASE_URL}/HospitalPackage/GetAllHospitalPackages?page=${page}&pageSize=${pageSize}`,
 
+  },
+
+  // Clinical Forms global templates (SuperAdmin form builder; platform-level, never hospital-scoped).
+  CLINICAL_FORM_TEMPLATES: {
+    TEMPLATES: `${API_BASE_URL}/ClinicalFormTemplateAPI/getTemplates`,
+    TEMPLATE: (id: string) => `${API_BASE_URL}/ClinicalFormTemplateAPI/getTemplate/${encodeURIComponent(id)}`,
+    CREATE_TEMPLATE: `${API_BASE_URL}/ClinicalFormTemplateAPI/createTemplate`,
+    UPDATE_TEMPLATE: (id: string) => `${API_BASE_URL}/ClinicalFormTemplateAPI/updateTemplate/${encodeURIComponent(id)}`,
+    SET_TEMPLATE_STATUS: (id: string) => `${API_BASE_URL}/ClinicalFormTemplateAPI/setTemplateStatus/${encodeURIComponent(id)}`,
+    VERSION: (id: string) => `${API_BASE_URL}/ClinicalFormTemplateAPI/getVersion/${encodeURIComponent(id)}`,
+    CREATE_DRAFT_VERSION: (templateId: string) => `${API_BASE_URL}/ClinicalFormTemplateAPI/createDraftVersion/${encodeURIComponent(templateId)}`,
+    UPDATE_DRAFT_VERSION: (id: string) => `${API_BASE_URL}/ClinicalFormTemplateAPI/updateDraftVersion/${encodeURIComponent(id)}`,
+    DELETE_DRAFT_VERSION: (id: string, rowVersion: string) =>
+      `${API_BASE_URL}/ClinicalFormTemplateAPI/deleteDraftVersion/${encodeURIComponent(id)}?rowVersion=${encodeURIComponent(rowVersion)}`,
+    PUBLISH_VERSION: (id: string) => `${API_BASE_URL}/ClinicalFormTemplateAPI/publishVersion/${encodeURIComponent(id)}`,
+    ARCHIVE_VERSION: (id: string) => `${API_BASE_URL}/ClinicalFormTemplateAPI/archiveVersion/${encodeURIComponent(id)}`,
+  },
+
+  // Clinical Forms (hospital/user context always comes from the JWT; no hospitalId is ever sent).
+  CLINICAL_FORMS: {
+    ACCESS: `${API_BASE_URL}/ClinicalFormAccessAPI/getAccess`,
+
+    ENABLED_FORMS: `${API_BASE_URL}/HospitalClinicalFormAPI/getEnabledForms`,
+    EFFECTIVE_FORM: (templateId: string) => `${API_BASE_URL}/HospitalClinicalFormAPI/getEffectiveForm/${encodeURIComponent(templateId)}`,
+    AVAILABLE_FORMS: `${API_BASE_URL}/HospitalClinicalFormAPI/getAvailableForms`,
+    ENABLE_FORM: `${API_BASE_URL}/HospitalClinicalFormAPI/enableForm`,
+    DISABLE_FORM: (templateId: string) => `${API_BASE_URL}/HospitalClinicalFormAPI/disableForm/${encodeURIComponent(templateId)}`,
+    UPDATE_CONFIGURATION: (templateId: string) => `${API_BASE_URL}/HospitalClinicalFormAPI/updateConfiguration/${encodeURIComponent(templateId)}`,
+    PREVIEW_CONFIGURATION: (templateId: string) => `${API_BASE_URL}/HospitalClinicalFormAPI/previewConfiguration/${encodeURIComponent(templateId)}`,
+
+    CREATE_DRAFT: (patientId: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/createDraft/${encodeURIComponent(patientId)}`,
+    SUBMISSION: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/getSubmission/${encodeURIComponent(id)}`,
+    SAVE_DRAFT: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/saveDraft/${encodeURIComponent(id)}`,
+    CHECK_SUBMISSION: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/checkSubmission/${encodeURIComponent(id)}`,
+    SUBMIT: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/submit/${encodeURIComponent(id)}`,
+    AMEND: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/amend/${encodeURIComponent(id)}`,
+    VOID: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/void/${encodeURIComponent(id)}`,
+    PATIENT_SUBMISSIONS: (patientId: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/getPatientSubmissions/${encodeURIComponent(patientId)}`,
+    REVISIONS: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/getRevisions/${encodeURIComponent(id)}`,
+    REVISION: (id: string, revisionNumber: number) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/getRevision/${encodeURIComponent(id)}/${revisionNumber}`,
+    RECORD_CONSENT: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/recordConsent/${encodeURIComponent(id)}`,
+    CONSENTS: (id: string) => `${API_BASE_URL}/ClinicalFormSubmissionAPI/getConsents/${encodeURIComponent(id)}`,
+
+    UPLOAD_ATTACHMENT: (submissionId: string) => `${API_BASE_URL}/ClinicalFormAttachmentAPI/upload/${encodeURIComponent(submissionId)}`,
+    ATTACHMENTS: (submissionId: string) => `${API_BASE_URL}/ClinicalFormAttachmentAPI/getAttachments/${encodeURIComponent(submissionId)}`,
+    DOWNLOAD_ATTACHMENT: (attachmentId: string) => `${API_BASE_URL}/ClinicalFormAttachmentAPI/download/${encodeURIComponent(attachmentId)}`,
+    DELETE_ATTACHMENT: (attachmentId: string) => `${API_BASE_URL}/ClinicalFormAttachmentAPI/delete/${encodeURIComponent(attachmentId)}`,
+    PDF: (submissionId: string) => `${API_BASE_URL}/ClinicalFormPdfAPI/submission/${encodeURIComponent(submissionId)}`,
+    REVISION_PDF: (submissionId: string, revisionNumber: number) => `${API_BASE_URL}/ClinicalFormPdfAPI/submission/${encodeURIComponent(submissionId)}/revision/${revisionNumber}`,
   },
 
 };

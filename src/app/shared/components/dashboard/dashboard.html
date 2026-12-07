@@ -1,218 +1,126 @@
-<!-- Dashboard Tabs -->
-<ul class="nav nav-pills mb-4 dashboard-tabs">
-	<li class="nav-item">
-		<button class="nav-link" [class.active]="activeTab === 'today'" (click)="activeTab = 'today'">
-			Today
-		</button>
-	</li>
-
-	<li class="nav-item">
-		<button class="nav-link" [class.active]="activeTab === 'overall'" (click)="activeTab = 'overall'">
-			Overall
-		</button>
-	</li>
+<ul class="nav nav-pills mb-3 dashboard-tabs">
+  <li class="nav-item">
+    <button
+      type="button"
+      class="nav-link"
+      [class.active]="activeTab === 'today'"
+      (click)="onTabChange('today')"
+    >
+      Today
+    </button>
+  </li>
+  <li class="nav-item">
+    <button
+      type="button"
+      class="nav-link"
+      [class.active]="activeTab === 'overall'"
+      (click)="onTabChange('overall')"
+    >
+      Overall
+    </button>
+  </li>
 </ul>
 
-<div class="row mb-4" *ngIf="activeTab === 'today'">
-	<div class="col-12">
-		<h5 class="mb-3 fw-bold">Today's Overview</h5>
-	</div>
-
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Appointments</h6>
-				<h4>{{ todayAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-calendar-day"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Scheduled Appointments</h6>
-				<h4>{{ todayScheduledAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-calendar-plus"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Completed Appointments</h6>
-				<h4>{{ todayCompletedAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-circle-check"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>OnGoing Appointments</h6>
-				<h4>{{ todayPendingAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-clock"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Cancelled Appointments</h6>
-				<h4>{{ todayCancelledAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-calendar-xmark"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Patients</h6>
-				<h4>{{ totalTodayPatients}}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-user-plus"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-
-		<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Revenue</h6>
-				<h4>₹{{ todayRevenue }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-chart-line"></i>
-				</span>
-			</div>
-		</div>
-	</div>
+<div class="mp-kpi-row">
+  <ng-container *ngFor="let card of kpis">
+    <div
+      class="mp-kpi mp-card"
+      *ngIf="canShowKpi(card.featureKey)"
+      [class.cursor]="!!card.click"
+      (click)="card.click && card.click()"
+    >
+      <div class="mp-kpi__icon" [attr.data-tone]="card.tone">
+        <i class="fa-solid" [ngClass]="card.icon"></i>
+      </div>
+      <div class="mp-kpi__body">
+        <div class="mp-kpi__label">{{ card.title }}</div>
+        <div class="mp-kpi__value">
+          <ng-container *ngIf="card.isRevenue; else plainVal"
+            >₹{{ card.value() | number: '1.0-0' }}</ng-container
+          >
+          <ng-template #plainVal>{{ card.value() | number: '1.0-0' }}</ng-template>
+        </div>
+      </div>
+    </div>
+  </ng-container>
 </div>
 
-<div class="row" *ngIf="activeTab === 'overall'">
-	<div class="col-12">
-		<h5 class="mb-3 fw-bold">Overall Overview</h5>
-	</div>
+<div class="mp-dash-grid" *ngIf="activeTab === 'today'">
+  <section class="mp-card mp-panel mp-panel--appointments">
+    <header class="mp-panel__head">
+      <h3>Today's Appointments</h3>
+      <div class="mp-panel__tabs">
+        <button type="button" [class.active]="appointmentTab === 'all'" (click)="appointmentTab = 'all'">
+          All ({{ todayAppointments.length }})
+        </button>
+        <button
+          type="button"
+          [class.active]="appointmentTab === 'upcoming'"
+          (click)="appointmentTab = 'upcoming'"
+        >
+          Upcoming ({{ upcomingCount }})
+        </button>
+        <button
+          type="button"
+          [class.active]="appointmentTab === 'completed'"
+          (click)="appointmentTab = 'completed'"
+        >
+          Completed ({{ completedCount }})
+        </button>
+        <button
+          type="button"
+          [class.active]="appointmentTab === 'cancelled'"
+          (click)="appointmentTab = 'cancelled'"
+        >
+          Cancelled ({{ cancelledCount }})
+        </button>
+      </div>
+    </header>
 
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Appointments</h6>
-				<h4>{{ totalAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-calendar-check"></i>
-				</span>
-			</div>
-		</div>
-	</div>
+    <div
+      class="mp-appt-row"
+      *ngFor="let a of filteredTodayAppointments"
+      [routerLink]="['/appointment/todayappointments']"
+    >
+      <div class="mp-appt-time">{{ appointmentTimeLabel(a) }}</div>
+      <div class="mp-appt-patient">
+        <strong>{{ a.patientName }}</strong>
+        <small>#{{ a.appointmentViewId }} · {{ a.patientPhone }}</small>
+      </div>
+      <div class="mp-appt-meta">{{ a.doctorName || '—' }}</div>
+      <span [ngClass]="statusBadgeClass(a.appointmentStatus)">{{
+        statusLabel(a.appointmentStatus)
+      }}</span>
+    </div>
 
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Scheduled Appointments</h6>
-				<h4>{{ totalScheduledAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-calendar-days"></i>
-				</span>
-			</div>
-		</div>
-	</div>
+    <div class="text-muted p-3" *ngIf="!filteredTodayAppointments.length">
+      No appointments for this filter.
+    </div>
+  </section>
 
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>OnGoing Appointments</h6>
-				<h4>{{ pendingAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-hourglass-half"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Completed Appointments</h6>
-				<h4>{{ completedAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-clipboard-check"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Cancelled Appointments</h6>
-				<h4>{{ cancelledAppointments }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-ban"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Patients</h6>
-				<h4>{{ totalPatients }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-users"></i>
-				</span>
-			</div>
-		</div>
-	</div>
-
-	<div class="col-xl-3 col-md-6 mb-3">
-		<div class="dashboard-widget-box">
-			<div class="dashboard-content-info">
-				<h6>Revenue</h6>
-				<h4>₹{{ revenue }}</h4>
-			</div>
-			<div class="dashboard-widget-icon">
-				<span class="dash-icon-box appointment-info">
-					<i class="fa-solid fa-chart-line"></i>
-				</span>
-			</div>
-		</div>
-	</div>
+  <section class="mp-card mp-panel mp-panel--timeline" *ngIf="todayAppointments.length">
+    <header class="mp-panel__head">
+      <h3>Today's Calendar</h3>
+    </header>
+    <div class="mp-timeline">
+      <div class="mp-timeline__item" *ngFor="let a of todayAppointments">
+        <div class="mp-timeline__time">{{ appointmentTimeLabel(a) }}</div>
+        <div class="mp-timeline__body">{{ a.patientName }}</div>
+      </div>
+    </div>
+  </section>
 </div>
+
+<section class="mp-card mp-panel mp-panel--patients mt-3" *ngIf="recentPatients.length">
+  <header class="mp-panel__head">
+    <h3>Recent Patients</h3>
+    <a routerLink="/patient/allpatient">View all</a>
+  </header>
+  <div class="mp-patient-grid">
+    <a class="mp-patient-card" *ngFor="let p of recentPatients" routerLink="/patient/allpatient">
+      <strong>{{ p.fullName || p.patientName || p.name }}</strong>
+      <small>#{{ p.patientViewId || p.uhid || p.pid }}</small>
+      <small>{{ p.age }} · {{ p.gender }}</small>
+    </a>
+  </div>
+</section>

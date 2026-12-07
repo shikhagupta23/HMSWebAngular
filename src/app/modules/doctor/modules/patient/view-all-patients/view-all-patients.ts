@@ -6,6 +6,7 @@ import { ToastService } from '../../../../../shared/services/toast-service';
 import { DatePipe } from '@angular/common';
 import { Subscription } from 'rxjs';
 import { SignalRService } from '../../../../../shared/services/signal-rservice';
+import { noFutureDateValidator } from '../../../../../shared/constants/no-future-date.validator';
 declare var bootstrap: any;
 
 @Component({
@@ -34,24 +35,41 @@ export class ViewAllPatients implements OnInit {
   pageNumber = 1;
   pageSize = 10;
   totalPages = 0;
+  selectedGender: string = '';
 
-  formatDate(date: string): string {
-    return (this.datePipe.transform(date, 'dd MMM yyyy') || '').toUpperCase();
+  formatDate(date: string | null): string {
+    if (!date) return 'Not Provided';
+
+    const parsedDate = new Date(date);
+
+    //Handle 0001-01-01 (DateTime.MinValue)
+    if (parsedDate.getFullYear() === 1) return 'Not Provided';
+
+    return (this.datePipe.transform(parsedDate, 'dd MMM yyyy') || 'Not Provided').toUpperCase();
   }
 
-ngOnInit() {
-  this.loadPatients();
-   this.signalRService.connect().then(() => {
 
-  this.subscriptions.push(
-    this.signalRService.onPatientAdd().subscribe(() => {
-      this.onPatientAddSignalR();
-    })
-  );
+  ngOnInit() {
+    this.patientForm = this.fb.group({
+      fullName: ['', Validators.required, Validators.pattern(/^[A-Za-z\s]+$/)],
+      gender: ['', Validators.required],
+      dob: ['', [noFutureDateValidator]],
+      phoneNumber: ['', [Validators.required, Validators.pattern(/^[0-9]{10}$/)]],
+      address: ['', Validators.required],
+      abhaId: ['']
+    });
+    this.loadPatients();
+    this.signalRService.connect().then(() => {
 
-  this.subscriptions.push(
-    this.signalRService.onReceiveCheckIn().subscribe(() => {
-      this.onPatientAddSignalR();
+    this.subscriptions.push(
+      this.signalRService.onUserAdd().subscribe(() => {
+        this.onPatientAddSignalR();      
+      })
+    );
+
+    this.subscriptions.push(
+      this.signalRService.onReceiveCheckIn().subscribe(() => {
+        this.onPatientAddSignalR();
     })
   );
 
@@ -62,14 +80,6 @@ ngOnInit() {
   );
 
 });
-  this.patientForm = this.fb.group({
-    fullName: ['', Validators.required],
-    gender: ['', Validators.required],
-    dob: ['', Validators.required],
-    phoneNumber: ['', [Validators.required, Validators.pattern(/^[0-9]{10}$/)]],
-    address: ['', Validators.required],
-    abhaId: ['']
-  });
 }
  ngAfterViewInit(): void {
     const modalEl = document.getElementById('addPatientModal');
@@ -93,6 +103,11 @@ openPatientDetails(patient: any) {
   );
 }
 
+onGenderChange() {
+  this.pageNumber = 1;
+  this.searchText = this.selectedGender;
+  this.loadPatients();
+}
 
 
 loadPatients() {
@@ -124,6 +139,7 @@ loadPatients() {
 
   searchPatients() {
     this.pageNumber = 1;
+    this.selectedGender = '';
     this.loadPatients();
   }
 
@@ -164,7 +180,7 @@ loadPatients() {
 
         const payload = {
           fullName: this.patientForm.value.fullName,
-          dateOfBirth: this.patientForm.value.dob,
+          dateOfBirth: this.patientForm.value.dob || null,
           gender: this.patientForm.value.gender,
           phoneNumber: this.patientForm.value.phoneNumber,
           address: this.patientForm.value.address,
@@ -175,8 +191,8 @@ loadPatients() {
           next: (res) => {
             if (res.isSuccess) {
             this.toast.success("Patient Saved Successfully");
-            this.closeModal();
             this.loadPatients();
+            this.closeModal();
           }
           else {
             this.toast.error(res.message || "Failed to saved patient");
@@ -196,7 +212,14 @@ loadPatients() {
     });
   }
  resetPatientForm() {
-    this.patientForm.reset();
+     this.patientForm.reset({
+    fullName: '',
+    gender: '',
+    dob: '',
+    phoneNumber: '',
+    address: '',
+    abhaId: ''
+  });
 
     this.patientForm.markAsPristine();
     this.patientForm.markAsUntouched();
@@ -207,7 +230,7 @@ openAddPatientModal() {
 }
 
 calculateAge(dob: string): string {
-  if (!dob) return '-';
+  if (!dob) return 'Not Provided';
 
   const birthDate = new Date(dob.replace(' ', 'T'));
   const today = new Date();

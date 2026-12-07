@@ -3,6 +3,8 @@ import { Component, inject, OnInit } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { AssignPackageService } from '../../services/assign-package-service';
 import { ToastService } from '../../../../shared/services/toast-service';
+import { SignalRService } from '../../../../shared/services/signal-rservice';
+import { Subscription } from 'rxjs';
 
 interface PackageDropdown {
   id: string;
@@ -16,6 +18,7 @@ interface HospitalDropdown {
   name: string;
 }
 
+
 interface AssignmentModel {
   hospitalPackageId?: string;
   hospitalId: string;
@@ -24,7 +27,7 @@ interface AssignmentModel {
   packageName?: string;
   startDate: string;
   endDate?: string;
-  price?: number;
+  fee?: number;
   durationInDays?: number;
   isActive?: boolean;
   createdAt?: Date;
@@ -40,6 +43,8 @@ interface AssignmentModel {
 export class AssignPackage implements OnInit {
 
   private toast = inject(ToastService);
+  private signalRService = inject(SignalRService);
+  private subscriptions: Subscription[] = [];
   // Data arrays
   assignments: AssignmentModel[] = [];
   hospitals: HospitalDropdown[] = [];
@@ -62,7 +67,7 @@ export class AssignPackage implements OnInit {
   
   // Confirmation modal
   confirmAction = '';
-  confirmAssignment: AssignmentModel | null = null;
+  confirmAssignment: any | null = null;
 
   constructor(
     private fb: FormBuilder,
@@ -93,6 +98,14 @@ export class AssignPackage implements OnInit {
     this.loadHospitalDropdown();
     this.loadPackageDropdown();
     this.loadAssignments();
+
+    this.signalRService.connect().then(() => {
+      this.subscriptions.push(
+        this.signalRService.onPackageAssigned().subscribe(() => {
+          this.onPackageAssignSignalR();
+        })
+      )
+    })
   }
 
   /**
@@ -222,11 +235,12 @@ export class AssignPackage implements OnInit {
         }
         else{
           this.toast.error(response.message);
+          this.loading = false;
         }
       },
       error: (err) => {
-        console.error('Error assigning package:', err);
-        this.toast.error('Failed to assign package. Please try again.');
+        const apiMessage = err.error;
+        this.toast.error(apiMessage);
         this.loading = false;
       }
     });
@@ -269,49 +283,61 @@ export class AssignPackage implements OnInit {
   /**
    * Toggle assignment status with confirmation
    */
-  toggleStatus(assignment: AssignmentModel, event: Event): void {
-    event.preventDefault();
-    
-    this.confirmAssignment = assignment;
-    this.confirmAction = assignment.isActive ? 'deactivate' : 'activate';
-    
-    const confirmModal = document.getElementById('confirmStatusModal');
-    if (confirmModal) {
-      const modal = new (window as any).bootstrap.Modal(confirmModal);
-      modal.show();
-    }
+  toggleStatus(assignment: any, event: Event): void {
+  // Prevent the checkbox from flipping visually right now
+  event.preventDefault();
+  event.stopPropagation();
+
+  // Store the data for the modal
+  this.confirmAssignment = { ...assignment };
+  this.confirmAction = assignment.isActive ? 'deactivate' : 'activate';
+
+  // Open the confirmation modal manually
+  const confirmModalEl = document.getElementById('confirmStatusModal');
+  if (confirmModalEl) {
+    const modal = new (window as any).bootstrap.Modal(confirmModalEl);
+    modal.show();
   }
+}
 
   /**
    * Confirm status change
    */
-  confirmStatusChange(): void {
-    if (!this.confirmAssignment) return;
-    
-    const newStatus = !this.confirmAssignment.isActive;
-    
-    this.assignPackageService.changeAssignmentStatus(this.confirmAssignment.hospitalPackageId!, newStatus).subscribe({
+ confirmStatusChange(): void {
+  if (!this.confirmAssignment) return;
+
+  const newStatus = !this.confirmAssignment.isActive;
+
+  this.assignPackageService
+    .changeAssignmentStatus(this.confirmAssignment.hospitalPackageId!, newStatus)
+    .subscribe({
       next: (response) => {
-        if(response.isSuccess){
+        if (response.isSuccess) {
           this.confirmAssignment!.isActive = newStatus;
-          this.toast.success(`Assignment ${newStatus ? 'activated' : 'deactivated'} successfully!`);
+          this.toast.success(
+            `Assignment ${newStatus ? 'activated' : 'deactivated'} successfully!`
+          );
           this.closeModal('confirmStatusModal');
           this.confirmAssignment = null;
           this.loadAssignments();
-        }
-        else{
+        } else {
+          // API returned 200 but isSuccess = false
           this.toast.error(response.message);
         }
-
       },
       error: (err) => {
-        console.error('Error changing status:', err);
-        this.toast.error('Failed to change status. Please try again.');
+        // ✅ ALWAYS read API message first
+        const apiMessage =
+          err?.error?.message ||   // structured API response
+          err?.error ||            // plain string response
+          'Failed to change status. Please try again.';
+
+        this.toast.error(apiMessage);
         this.closeModal('confirmStatusModal');
         this.confirmAssignment = null;
       }
     });
-  }
+}
 
   /**
    * Cancel status change
@@ -364,27 +390,39 @@ export class AssignPackage implements OnInit {
   /**
    * Close modal by ID
    */
-  closeModal(modalId: string): void {
-    const modalElement = document.getElementById(modalId);
-    if (modalElement) {
-      const modal = (window as any).bootstrap.Modal.getInstance(modalElement);
-      if (modal) {
-        modal.hide();
-      }
+closeModal(modalId: string): void {
+  const modalElement = document.getElementById(modalId);
+
+  if (modalElement) {
+    let modal = (window as any).bootstrap.Modal.getInstance(modalElement);
+    if (!modal) {
+      modal = new (window as any).bootstrap.Modal(modalElement);
     }
-    
-    // Reset forms based on modal type
-    if (modalId === 'assignPackageModal') {
-      this.assignForm.reset({ 
-        hospitalId: '',
-        packageId: '',
-        startDate: ''
-      });
-    } else if (modalId === 'editAssignmentModal') {
-      this.editForm.reset({ isActive: true });
-      this.selectedAssignment = null;
-    }
+    modal.hide();
   }
+
+  // 🔥 FORCE REMOVE BACKDROP & BODY CLASS
+  setTimeout(() => {
+    document.body.classList.remove('modal-open');
+    document.body.style.removeProperty('padding-right');
+
+    const backdrops = document.querySelectorAll('.modal-backdrop');
+    backdrops.forEach(b => b.remove());
+  }, 200);
+
+  // Reset forms
+  if (modalId === 'assignPackageModal') {
+    this.assignForm.reset({
+      hospitalId: '',
+      packageId: '',
+      startDate: ''
+    });
+  } else if (modalId === 'editAssignmentModal') {
+    this.editForm.reset({ isActive: true });
+    this.selectedAssignment = null;
+  }
+}
+
 
   /**
    * Get filtered assignments based on search term
@@ -396,7 +434,7 @@ export class AssignPackage implements OnInit {
     return this.assignments.filter(assignment =>
       assignment.hospitalName?.toLowerCase().includes(term) ||
       assignment.packageName?.toLowerCase().includes(term) ||
-      assignment.price?.toString().includes(term)
+      assignment.fee?.toString().includes(term)
     );
   }
 
@@ -443,5 +481,9 @@ export class AssignPackage implements OnInit {
   getHospitalName(hospitalId: string): string {
     const hospital = this.hospitals.find(h => h.id === hospitalId);
     return hospital ? hospital.name : '';
+  }
+
+  private onPackageAssignSignalR(): void{
+    this.loadAssignments();
   }
 }

@@ -26,7 +26,7 @@
       <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
     </div>
     <a class="btn btn-primary ms-2" data-bs-toggle="modal" data-bs-target="#featureAssignModal"
-      >+ Add New</a
+      >+ Assign Feature</a
     >
   </div>
 </div>
@@ -37,16 +37,17 @@
       <tr>
         <th>SR. NO.</th>
         <th>Feature Name</th>
-        <th>Hospital Name</th>
+        <th *ngIf="isSuperAdmin">Hospital Name</th>
         <th>User Name</th>
-        <th>Is Extend</th>
+        <th *ngIf="isSuperAdmin">Is Extend</th>
+        <th class="d-none">Actions</th>
       </tr>
     </thead>
     <tbody>
       <tr *ngFor="let f of dataList; let i = index">
         <td>{{ (pageNumber - 1) * pageSize + i + 1 }}</td>
         <td>{{ f.featureName || f.FeatureName || f.feature?.name }}</td>
-        <td>{{ f.hospitalName || f.HospitalName || f.hospital?.name || f.hospitalNameDisplay }}</td>
+        <td *ngIf="isSuperAdmin">{{ f.hospitalName || f.HospitalName || f.hospital?.name || f.hospitalNameDisplay }}</td>
         <td>
           {{
             f.userName ||
@@ -54,7 +55,7 @@
               (f.user?.firstName ? f.user.firstName + ' ' + (f.user.lastName || '') : '')
           }}
         </td>
-        <td>
+        <td *ngIf="isSuperAdmin">
           <div class="form-check form-switch">
             <input
               class="form-check-input"
@@ -65,7 +66,21 @@
             />
           </div>
         </td>
-      
+     <td class=" d-none text-center">
+        <button  (click)="openWhatsAppModal(f)"
+          *ngIf="f.featureName === 'whatsapp'; else noConfig"
+          class="btn btn-sm btn-outline-success"
+        >
+          <i class="fa-brands fa-whatsapp"></i> Configure
+        </button>
+
+
+          <ng-template #noConfig>
+            <span class="text-muted">—</span>
+          </ng-template>
+      </td>
+
+
       </tr>
     </tbody>
   </table>
@@ -98,18 +113,22 @@
               <label class="form-label small fw-semibold"
                 >Feature <span class="text-danger">*</span></label
               >
-              <select class="form-select" formControlName="featureId">
+              <select class="form-select" appSelect2 placeholder="Select Feature" formControlName="featureId">
                 <option [ngValue]="null">Select Feature</option>
                 <option *ngFor="let ft of featureList" [value]="ft.value">
                   {{ ft.text }}
                 </option>
               </select>
+              <div class="text-danger small"
+                  *ngIf="assignForm.get('featureId')?.touched && assignForm.get('featureId')?.errors?.['required']">
+                Feature is required
+              </div>
             </div>
-            <div class="col-md-6">
+            <div class="col-md-6"  *ngIf="isSuperAdmin">
               <label class="form-label small fw-semibold"
                 >Hospital <span class="text-danger">*</span></label
               >
-              <select class="form-select" formControlName="hospitalId">
+              <select class="form-select" appSelect2 placeholder="Select Hospital" formControlName="hospitalId">
                 <option [ngValue]="null">Select Hospital</option>
                 <option
                   *ngFor="let h of hospitalList"
@@ -118,20 +137,31 @@
                   {{ h.name || h.hospitalName || h.HospitalName }}
                 </option>
               </select>
+              <div class="text-danger small"
+                  *ngIf="assignForm.get('hospitalId')?.touched && assignForm.get('hospitalId')?.errors?.['required']">
+                Hospital is required
+              </div>
             </div>
             <div class="col-md-6">
               <label class="form-label small fw-semibold"
                 >User <span class="text-danger">*</span></label
               >
-              <select class="form-select" formControlName="userId">
+              <select class="form-select" appSelect2 placeholder="Select User" formControlName="userId">
                 <option [ngValue]="null">Select User</option>
                 <option *ngFor="let u of userList" [value]="u.value">
                   {{ u.text }}
                 </option>
               </select>
+              <div class="text-danger small"
+                  *ngIf="assignForm.get('userId')?.touched && assignForm.get('userId')?.errors?.['required']">
+                User is required
+              </div>
             </div>
-            <div class="col-md-6">
-              <div class="form-check mt-2">
+            <div class="col-md-6" *ngIf="isSuperAdmin">
+              <label class="form-label small fw-semibold d-block">
+                &nbsp;
+              </label>
+              <div class="form-check d-flex align-items-center">
                 <input
                   class="form-check-input"
                   type="checkbox"
@@ -145,10 +175,138 @@
           </div>
           <div class="mt-3 d-flex justify-content-end">
           
-            <button type="submit" class="btn btn-primary">Save</button>
+            <button type="submit" class="btn btn-primary">Assign Feature</button>
           </div>
         </form>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Whatsapp Configuration Modal -->
+<div class="modal fade" id="whatsAppConfigModal" tabindex="-1">
+  <div class="modal-dialog modal-md modal-dialog-centered">
+    <div class="modal-content rounded-4">
+      <div class="modal-header">
+        <h5 class="modal-title">
+          WhatsApp Configuration
+        </h5>
+        <button class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      @if(whatsAppConfigDataAvailable){
+      <div class="row m-3">
+  <div class="col-md-4">
+    <div class="border rounded p-2 text-center bg-light">
+      <div class="small text-muted">Total Count</div>
+      <div class="fw-bold fs-5 text-primary">
+     {{whatsAppConfigData?.totalMessageCount || 0}}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="border rounded p-2 text-center bg-light">
+      <div class="small text-muted">Used Count</div>
+      <div class="fw-bold fs-5 text-success">
+      {{whatsAppConfigData?.usedMessageCount || 0}}
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-4">
+    <div class="border rounded p-2 text-center bg-light">
+      <div class="small text-muted">Pending Count</div>
+      <div class="fw-bold fs-5 text-warning">
+      {{whatsAppConfigData?.availableMessageCount || 0}}
+      </div>
+    </div>
+  </div>
+</div>
+}
+
+      <form [formGroup]="whatsAppForm" (ngSubmit)="saveWhatsAppConfig()">
+        <div class="modal-body">
+          <div class="mb-2">
+            <label class="form-label small">WhatsApp Number <span class="text-danger">*</span></label>
+            <input class="form-control" formControlName="whatsAppNumber" />
+<div class="text-danger small"
+     *ngIf="whatsAppForm.get('whatsAppNumber')?.touched && whatsAppForm.get('whatsAppNumber')?.invalid">
+  <div *ngIf="whatsAppForm.get('whatsAppNumber')?.errors?.['required']">
+    WhatsApp number is required
+  </div>
+  <div *ngIf="whatsAppForm.get('whatsAppNumber')?.errors?.['pattern']">
+    Enter a valid WhatsApp number
+  </div>
+</div>
+
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small">Total Message Count <span class="text-danger">*</span></label>
+            <input type="number" class="form-control" formControlName="totalMessageCount" />
+<div class="text-danger small"
+     *ngIf="whatsAppForm.get('totalMessageCount')?.touched && whatsAppForm.get('totalMessageCount')?.invalid">
+  <div *ngIf="whatsAppForm.get('totalMessageCount')?.errors?.['required']">
+    Total message count is required
+  </div>
+  <div *ngIf="whatsAppForm.get('totalMessageCount')?.errors?.['min']">
+    Message count must be greater than 0
+  </div>
+</div>
+
+          </div>
+
+          <div class="row">
+            <div class="col-md-6 mb-2">
+              <label class="form-label small">Valid From <span class="text-danger">*</span></label>
+              <input type="date" class="form-control" formControlName="validFrom" />
+<div class="text-danger small"
+     *ngIf="whatsAppForm.get('validFrom')?.touched && whatsAppForm.get('validFrom')?.invalid">
+  Valid from date is required
+</div>
+
+            </div>
+            <div class="col-md-6 mb-2">
+              <label class="form-label small">Valid To <span class="text-danger">*</span></label>
+              <input type="date" class="form-control" formControlName="validTo" />
+<div class="text-danger small"
+     *ngIf="whatsAppForm.get('validTo')?.touched && whatsAppForm.get('validTo')?.invalid">
+  Valid to date is required
+</div>
+
+<div class="text-danger small"
+     *ngIf="whatsAppForm.errors?.['dateInvalid']">
+  Valid To must be greater than Valid From
+</div>
+
+            </div>
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small">Provider Name<span class="text-danger">*</span></label>
+            <input class="form-control" formControlName="providerName" />
+<div class="text-danger small"
+     *ngIf="whatsAppForm.get('providerName')?.touched && whatsAppForm.get('providerName')?.invalid">
+  Provider name is required
+</div>
+
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label small">API Key<span class="text-danger">*</span></label>
+            <input class="form-control" formControlName="apiKey" />
+<div class="text-danger small"
+     *ngIf="whatsAppForm.get('apiKey')?.touched && whatsAppForm.get('apiKey')?.invalid">
+  API key is required
+</div>
+
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button class="btn btn-primary" type="submit">Save</button>
+        </div>
+      </form>
     </div>
   </div>
 </div>

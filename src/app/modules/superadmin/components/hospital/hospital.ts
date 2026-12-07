@@ -4,6 +4,8 @@ import { HospitalService } from '../../services/hospital-service';
 import { ToastService } from '../../../../shared/services/toast-service';
 import { environment } from '../../../../../environment/environment';
 import { Router } from '@angular/router';
+import { SignalRService } from '../../../../shared/services/signal-rservice';
+import { Subscription } from 'rxjs';
 
 declare const bootstrap: any;
 
@@ -17,11 +19,13 @@ export class Hospital implements OnInit, AfterViewInit {
   @ViewChild('addHospitalModal') addHospitalModal!: ElementRef;
   @ViewChild('closeModalBtn') closeModalBtn!: ElementRef<HTMLButtonElement>;
   @ViewChild('confirmCloseBtn') confirmCloseBtn!: ElementRef<HTMLButtonElement>;
- @ViewChild('confirmStatusModal') confirmStatusModal!: ElementRef;
+  @ViewChild('confirmStatusModal') confirmStatusModal!: ElementRef;
   private router = inject(Router);
   private fb = inject(FormBuilder);
   private api = inject(HospitalService);
   private toast = inject(ToastService);
+  private signalRService = inject(SignalRService);
+  private subscriptions: Subscription[] = [];
   dataList: any[] = [];
   pendingHospital: any = null;
 pendingStatus: boolean | null = null;
@@ -43,6 +47,14 @@ private confirmModalInstance: any;
   ngOnInit(): void {
     this.initForm();
     this.loadHospitals();
+    this.signalRService.connect().then(() => {
+      this.subscriptions.push(
+        this.signalRService.onHospitalAdded().subscribe(() => {
+          console.log('📡 HospitalCreated received:');
+          this.onHospitalAddSignalR();
+        })
+      );
+    })
   }
   ngAfterViewInit() {
   // 🔹 Add/Edit Hospital modal
@@ -55,14 +67,10 @@ private confirmModalInstance: any;
 
   // 🔹 Confirm status modal
   if (this.confirmStatusModal?.nativeElement) {
-    console.log('Setting up confirm status modal listener');
     const modalElcnf = this.confirmStatusModal.nativeElement;
 
     modalElcnf.addEventListener('hidden.bs.modal', () => {
-      // ❌ Modal closed WITHOUT confirmation
-      console.log('Confirm status modal closed without confirmation');
       if (this.pendingHospital) {
-        console.log('Reverting status change for hospital:', this.pendingHospital);
         this.pendingHospital.isActive = this.previousStatus;
          this.loadHospitals();
         this.clearPendingState();
@@ -74,7 +82,7 @@ private confirmModalInstance: any;
 
   initForm() {
     this.addHospitalForm = this.fb.group({
-      HospitalName: ['', [Validators.required, Validators.minLength(3)]],
+      HospitalName: ['', [Validators.required, Validators.minLength(3), Validators.pattern(/^[A-Za-z\s]+$/)]],
 
       HospitalPhoneNumber: ['', [Validators.required, Validators.pattern(/^[6-9]\d{9}$/)]],
 
@@ -219,25 +227,37 @@ private confirmModalInstance: any;
       formData.append('HospitalImageFile', this.selectedFile, this.selectedFile.name);
     }
 
-    if (this.isEditMode) {
-      // ✅ UPDATE
-      this.api.updateHospital(formData, payloadEdit).subscribe({
-        next: () => {
-          this.toast.success('Hospital updated successfully');
-          this.afterSave();
-        },
-        error: () => this.toast.error('Failed to update hospital'),
-      });
-    } else {
-      // ✅ CREATE
-      this.api.addHospital(formData, payloadCreate).subscribe({
-        next: () => {
-          this.toast.success('Hospital added successfully');
-          this.afterSave();
-        },
-        error: () => this.toast.error('Failed to add hospital'),
-      });
-    }
+   if (this.isEditMode) {
+  // 🔵 UPDATE
+  this.api.updateHospital(formData, payloadEdit).subscribe({
+    next: (res: any) => {
+      if (!res?.isSuccess) {
+        this.toast.error(res?.message || 'Failed to update hospital');
+        return;
+      }
+
+      this.toast.success(res?.message || 'Hospital updated successfully');
+      this.afterSave();
+    },
+    error: () => this.toast.error('Failed to update hospital'),
+  });
+
+} else {
+  // 🟢 CREATE
+  this.api.addHospital(formData, payloadCreate).subscribe({
+    next: (res: any) => {
+      if (!res?.isSuccess) {
+        this.toast.error(res?.message || 'Failed to add hospital');
+        return;
+      }
+
+      this.toast.success(res?.message || 'Hospital added successfully');
+      this.afterSave();
+    },
+    error: () => this.toast.error('Failed to add hospital'),
+  });
+}
+
   }
 
   afterSave() {
@@ -275,7 +295,6 @@ private confirmModalInstance: any;
     return `${environment.hospitalLogoPath}${h.hospitalImage}`;
   }
   viewHospital(hospitalDetails: any) {
-    console.log(hospitalDetails);
     this.router.navigateByUrl(
       `superadmin/hospital-details/${this.slugify(hospitalDetails.hospitalName)}`,
       {
@@ -321,17 +340,26 @@ confirmStatusUpdate() {
   item.isActive = checked;
 
   this.api.updateStatus(id, checked).subscribe({
-    next: () => {
-      this.toast.success('Hospital status updated');
+   next: (res: any) => {
+  if (!res?.isSuccess) {
+    // ❌ API responded but failed
+    this.toast.error(res?.message || 'Failed to update hospital status');
+    item._updatingExtend = false;
+    return;
+  }
 
-      item._updatingExtend = false;
+  // ✅ SUCCESS
+  this.toast.success(res?.message || 'Hospital status updated');
 
-      // ✅ cleanup
-      this.clearPendingState();
+  item._updatingExtend = false;
 
-      // ✅ close modal
-      this.confirmModalInstance?.hide();
-    },
+  // ✅ cleanup
+  this.clearPendingState();
+
+  // ✅ close modal
+  this.confirmModalInstance?.hide();
+},
+
     error: () => {
       // rollback on error
       item.isActive = this.previousStatus;
@@ -350,7 +378,6 @@ confirmStatusUpdate() {
     this.isEditMode = true;
     this.editingHospitalId = h.id;
 
-    console.log(h);
     this.addHospitalForm.patchValue({
       HospitalName: h.hospitalName,
       HospitalRegistrationNumber: h.hospitalRegistrationNumber,
@@ -380,6 +407,10 @@ confirmStatusUpdate() {
   this.pendingHospital = null;
   this.pendingStatus = null;
   this.previousStatus = null;
+}
+
+private onHospitalAddSignalR(): void {
+  this.loadHospitals();
 }
 
 }

@@ -1,0 +1,52 @@
+.cf-section .card-header {
+  background: var(--bs-light, #f8f9fa);
+}
+
+.cf-section .card-body {
+  display: grid;
+  gap: 1rem 1.25rem;
+  // Uniform responsive columns so short fields align cleanly and wide fields span the full row.
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+
+@media (min-width: 576px) {
+  .cf-section .card-body {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 992px) {
+  .cf-section .card-body {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.cf-section .card-body > .cf-wide {
+  grid-column: 1 / -1;
+}
+
+// Keep labels top-aligned across rows and align inline radio/checkbox controls with standard inputs.
+.cf-section .card-body > app-clinical-form-field {
+  min-width: 0;
+
+  ::ng-deep {
+    .cf-label-row {
+      display: flex;
+      align-items: baseline;
+      gap: 0.375rem;
+    }
+
+    .cf-field-num {
+      color: var(--bs-secondary-color, #6c757d);
+      font-weight: 600;
+      min-width: 1.5rem;
+      flex: 0 0 auto;
+    }
+
+    .cf-choice-group {
+      min-height: 2.375rem;
+      align-items: center;
+    }
+  }
+}

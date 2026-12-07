@@ -1,9 +1,11 @@
-import { AfterViewInit, Component, ElementRef, inject, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, inject, OnInit, ViewChild } from '@angular/core';
 import { FormBuilder, FormGroup, Validators } from '@angular/forms';
 import { UsersService } from '../../services/users-service';
 import { HospitalService } from '../../services/hospital-service';
 import { ToastService } from '../../../../shared/services/toast-service';
 import { AuthService } from '../../../auth/services/auth-service';
+import { SignalRService } from '../../../../shared/services/signal-rservice';
+import { Subscription } from 'rxjs';
 
 declare const bootstrap: any;
 
@@ -20,6 +22,7 @@ export class Users implements OnInit, AfterViewInit {
   isEditMode = false;
 editingUserId: string | null = null;
 doctorRoleId = 'A105795F-2FCC-4AEB-BC55-3FBC513D0640';
+today = new Date().toISOString().split('T')[0];
 
   pageNumber = 1;
   pageSize = 10;
@@ -37,6 +40,7 @@ pendingStatus: boolean | null = null;
 previousStatus: boolean | null = null;
 newDepartmentName = '';
 showDepartmentModal = false;
+selectedFilterRole: string = '';
 private addDeptModal: any;
 
 private confirmModalInstance: any;
@@ -45,6 +49,9 @@ private confirmModalInstance: any;
   private hospitalApi = inject(HospitalService);
   private toast = inject(ToastService);
   private auth = inject(AuthService);
+  private signalRService = inject(SignalRService);
+  private cdr = inject(ChangeDetectorRef);
+  private subscriptions: Subscription[] = [];  
 
  ngOnInit(): void {
   // existing code
@@ -74,7 +81,7 @@ private confirmModalInstance: any;
       'DoctorSpeciality',
     ];
 
-    if (roleId === this.doctorRoleId) {
+    if (this.isDoctorRole(roleId)) {
       // apply validators
       doctorControls.forEach(c =>
         this.addUserForm.get(c)?.setValidators(Validators.required)
@@ -95,6 +102,7 @@ private confirmModalInstance: any;
     doctorControls.forEach(c =>
       this.addUserForm.get(c)?.updateValueAndValidity()
     );
+    this.cdr.markForCheck();
   });
   // 🔥 END BLOCK
 
@@ -102,6 +110,14 @@ private confirmModalInstance: any;
   this.loadUsers();
   this.loadRoles();
   this.loadHospitals();
+
+  this.signalRService.connect().then(() => {
+    this.subscriptions.push(
+      this.signalRService.onUserAdd().subscribe(() => {
+        this.onUserAddSignalR();
+      })
+    )
+  });
 }
 
  ngAfterViewInit(): void {
@@ -110,6 +126,8 @@ private confirmModalInstance: any;
   if (modalEl) {
     modalEl.addEventListener('hidden.bs.modal', () => {
       this.resetAddUserForm();
+      this.resetEditState();
+      console.log('hjkhjkhkj')
     });
   }
 
@@ -119,7 +137,6 @@ private confirmModalInstance: any;
 
     modalElcnf.addEventListener('hidden.bs.modal', () => {
       if (this.pendingUser) {
-        console.log('Reverting user status:', this.pendingUser);
         this.loadUsers();
         this.pendingUser.isActive = this.previousStatus;
         this.clearPendingUserState();
@@ -127,8 +144,18 @@ private confirmModalInstance: any;
     });
   }
 }
+private isDoctorRole(roleId: any): boolean {
+  if (!roleId) return false;
+  const normalizedId = String(roleId).trim().toLowerCase();
+  if (normalizedId === this.doctorRoleId.toLowerCase()) return true;
+  const matched = this.roles?.find(
+    r => String(r?.value ?? '').trim().toLowerCase() === normalizedId
+  );
+  return String(matched?.text ?? '').trim().toLowerCase() === 'doctor';
+}
+
 get isDoctorRoleSelected(): boolean {
-  return this.addUserForm?.get('RoleId')?.value === this.doctorRoleId;
+  return this.isDoctorRole(this.addUserForm?.get('RoleId')?.value);
 }
 
   resetAddUserForm() {
@@ -142,7 +169,7 @@ get isDoctorRoleSelected(): boolean {
 
   initForm() {
     this.addUserForm = this.fb.group({
-      FullName: ['', [Validators.required, Validators.minLength(3)]],
+      FullName: ['', [Validators.required, Validators.minLength(3), Validators.pattern(/^[A-Za-z\s]+$/)]],
 
       Gender: ['', Validators.required],
 
@@ -155,7 +182,7 @@ get isDoctorRoleSelected(): boolean {
         this.showHospitalSelect ? Validators.required : [],
       ],
 
-      Email: ['', [Validators.required, Validators.email]],
+      Email: ['', [ Validators.email]],
 
       PhoneNumber: ['', [Validators.required, Validators.pattern(/^[6-9]\d{9}$/)]],
 
@@ -165,13 +192,11 @@ get isDoctorRoleSelected(): boolean {
        // 🔹 Doctor-only fields
     DoctorRegistrationNo: [''],
     DepartmentId: [''],
-    DoctorDegree: [''],
-    DoctorSpeciality: [''],
     });
   }
 
   loadUsers() {
-    this.api.getUsers(this.pageNumber, this.pageSize, this.searchTerm).subscribe({
+    this.api.getUsers(this.pageNumber, this.pageSize, this.searchTerm, this.selectedFilterRole).subscribe({
       next: (res: any) => {
         this.dataList =
           res.dataList ?? res.items ?? res.data ?? res.result ?? (Array.isArray(res) ? res : []);
@@ -188,11 +213,23 @@ get isDoctorRoleSelected(): boolean {
     });
   }
 
+  onRoleFilterChange() {
+      this.pageNumber = 1;
+      this.loadUsers();
+  }  
+  
   loadRoles() {
     this.api.getSystemRoles().subscribe({
       next: (res: any) => {
         // API may return { dataList:null, data: { ... } } or array
-        this.roles = res.dataList;
+        this.roles = res.dataList ?? [];
+        const doctorRole = this.roles.find(
+          r => String(r?.text ?? '').trim().toLowerCase() === 'doctor'
+        );
+        if (doctorRole?.value) {
+          this.doctorRoleId = doctorRole.value;
+        }
+        this.cdr.markForCheck();
       },
       error: (err) => {
         console.error(err);
@@ -215,10 +252,8 @@ get isDoctorRoleSelected(): boolean {
 loadDoctorDepartments() {
   this.api.getDoctorDepartments().subscribe({
     next: (res: any) => {
-      this.departments =
-        res.dataList ;
-
-      console.log('Doctor Departments:', this.departments);
+      this.departments = res.dataList ?? [];
+      this.cdr.markForCheck();
     },
     error: () => {
       this.toast.error('Failed to load departments');
@@ -258,6 +293,9 @@ loadDoctorDepartments() {
   }
 
   const v = this.addUserForm.value;
+  const selectedRole = this.roles.find(
+    r => String(r?.value ?? '').trim().toLowerCase() === String(v.RoleId ?? '').trim().toLowerCase()
+  );
 
   if (this.isEditMode && this.editingUserId) {
     // 🔵 EDIT (PATCH)
@@ -268,24 +306,29 @@ loadDoctorDepartments() {
   dateOfBirth: v.DateOfBirth
     ? new Date(v.DateOfBirth).toISOString()
     : null,
-  roleName: v.userRole,        
+  roleName: selectedRole?.text,        
   hospitalId: v.HospitalId,
   phoneNumber: v.PhoneNumber,
   email: v.Email,
   address: v.Address,
-  doctorDepartmentMasterId: v.DepartmentId,
-  doctorDegree: v.DoctorDegree,
-  doctorSpeciality: v.DoctorSpeciality,
-  doctorRegNo: v.DoctorRegistrationNo
+   ...(this.isDoctorRoleSelected && {
+    doctorDepartmentMasterId: v.DepartmentId,
+    doctorRegNo: v.DoctorRegistrationNo,
+  }),
 };
 
     this.api.updateUser( payload).subscribe({
       next: (res: any) => {
-        this.toast.success(res.message || 'User updated successfully');
-        this.closeModal();
-        this.resetEditState();
-        this.loadUsers();
-      },
+  if (res?.isSuccess) {
+    this.toast.success(res.message || 'User saved successfully');
+
+    this.closeModal();
+    this.resetEditState();
+    this.loadUsers();
+  } else {
+    this.toast.error(res?.message || 'Operation failed');
+  }
+},
       error: () => {
         this.toast.error('Failed to update user');
       },
@@ -293,30 +336,37 @@ loadDoctorDepartments() {
 
   } else {
     // 🟢 ADD
-    const payload = {
-      FullName: v.FullName,
-      Gender: v.Gender,
-      DateOfBirth: v.DateOfBirth,
-      Role: v.RoleId,
-      HospitalId: v.HospitalId || this.loggedInHospitalId,
-      Email: v.Email,
-      PhoneNumber: v.PhoneNumber,
-      Password: v.Password,
-      Address: v.Address,
-      UserName: v.PhoneNumber,
-      doctorDepartmentMasterId: v.DepartmentId,
-  doctorDegree: v.DoctorDegree,
-  doctorSpeciality: v.DoctorSpeciality,
-  doctorRegNo: v.DoctorRegistrationNo
-    };
+  const payload = {
+  FullName: v.FullName,
+  Gender: v.Gender,
+  DateOfBirth: v.DateOfBirth,
+  Role: v.RoleId,
+  HospitalId: v.HospitalId || this.loggedInHospitalId,
+  Email: v.Email,
+  PhoneNumber: v.PhoneNumber,
+  Password: v.Password,
+  Address: v.Address,
+  UserName: v.PhoneNumber,
+
+  // ✅ include only if Doctor role
+  ...(this.isDoctorRoleSelected && {
+    doctorDepartmentMasterId: v.DepartmentId,
+    doctorRegNo: v.DoctorRegistrationNo,
+  }),
+};
 
     this.api.addUser(payload).subscribe({
       next: (res: any) => {
-        this.toast.success(res.message || 'User added successfully');
-        this.closeModal();
-        this.resetEditState();
-        this.loadUsers();
-      },
+  if (res?.isSuccess) {
+    this.toast.success(res.message || 'User added successfully');
+
+    this.closeModal();
+    this.resetEditState();
+    this.loadUsers();
+  } else {
+    this.toast.error(res?.message || 'Failed to add user');
+  }
+},
       error: () => {
         this.toast.error('Failed to add user');
       },
@@ -434,7 +484,7 @@ editUser(user: any) {
         FullName: u.fullName,
         Gender: u.gender,
         DateOfBirth: u.dob ? u.dob.substring(0, 10) : null,
-        RoleId: u.userRole, // ⚠️ if backend sends roleName
+        RoleId: u.roleId, // ⚠️ if backend sends roleName
         HospitalId: u.hospitalId,
         PhoneNumber: u.phone,
         Email: u.email,
@@ -442,12 +492,12 @@ editUser(user: any) {
 
         // 👨‍⚕️ Doctor fields (safe even if null)
         DoctorRegistrationNo: u.doctorRegistrationNo ?? '',
-        DepartmentId: u.departmentId ?? '',
-        DoctorDegree: u.doctorDegree ?? '',
-        DoctorSpeciality: u.doctorSpeciality ?? '',
+        DepartmentId: u.doctordepartmentId ?? '',
+       
       });
 
       // open modal AFTER patch
+      this.cdr.markForCheck();
       const modal = new bootstrap.Modal(
         document.getElementById('addUserModal') as HTMLElement
       );
@@ -481,10 +531,12 @@ clearPendingUserState() {
 openAddDepartmentModal() {
   this.newDepartmentName = '';
   this.showDepartmentModal = true;
+  this.cdr.markForCheck();
 }
 closeDepartmentModal() {
   this.showDepartmentModal = false;
   this.newDepartmentName = '';
+  this.cdr.markForCheck();
 }
 
 saveDepartment() {
@@ -511,7 +563,29 @@ saveDepartment() {
   });
 }
 
+openAddUserModal() {
+  this.isEditMode = false;
+  this.editingUserId = null;
 
+  // reset form
+  this.addUserForm.reset({
+    HospitalId: this.loggedInHospitalId || '',
+  });
 
+  // 🔥 clear browser autofill AFTER modal render
+  setTimeout(() => {
+    this.addUserForm.get('Email')?.setValue('');
+  }, 0);
+
+  // open bootstrap modal
+  const modal = new bootstrap.Modal(
+    document.getElementById('addUserModal') as HTMLElement
+  );
+  modal.show();
+}
+
+private onUserAddSignalR(): void{
+  this.loadUsers();
+}
 
 }

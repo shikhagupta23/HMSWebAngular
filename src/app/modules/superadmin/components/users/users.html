@@ -15,6 +15,19 @@
     <span class="small ms-2">entries</span>
   </div>
   <div class="d-flex align-items-center">
+    <div class="d-flex align-items-center me-2">
+  <select
+    class="form-select"
+    style="width: 180px"
+    [(ngModel)]="selectedFilterRole"
+    (change)="onRoleFilterChange()"
+  >
+    <option value="">All Roles</option>
+    <option value="doctor">Doctor</option>
+    <option value="receptionist">Receptionist</option>
+  </select>
+</div>
+
     <div class="input-block dash-search-input">
       <input
         type="text"
@@ -25,8 +38,8 @@
       />
       <span class="search-icon"><i class="fa-solid fa-magnifying-glass"></i></span>
     </div>
-    <a class="btn btn-primary ms-2" data-bs-toggle="modal" data-bs-target="#addUserModal"
-      >+ Add New</a
+    <a class="btn btn-primary ms-2" (click)="openAddUserModal()"
+      >+ Add User</a
     >
   </div>
 </div>
@@ -37,7 +50,7 @@
       <tr>
         <th>User</th>
         <th>Role</th>
-        <th>Hospital</th>
+        <!-- <th>Hospital</th> -->
         <th>Phone</th>
 
         <th>Email</th>
@@ -58,18 +71,27 @@
             </div>
             <div>
               <div class="fw-semibold">
-                {{ u.fullName || u.FullName || u.userName || u.UserName }}
+                {{ u.userName }}
               </div>
-              <div class="small text-muted">{{ formatDate(u.dob) }}</div>
+            <div class="small text-muted"   data-bs-toggle="tooltip"
+    data-bs-placement="top"
+    title="Date of Birth">
+  <i
+    class="fa fa-birthday-cake me-1"
+  
+  ></i>
+  {{ formatDate(u.dob) }}
+</div>
+
             </div>
           </div>
         </td>
         <td>{{ u.userRole }}</td>
-        <td>{{ u.hospitalName || u.HospitalName || u.hospital || '-' }}</td>
+        <!-- <td>{{ u.hospitalName || u.HospitalName || u.hospital || '-' }}</td> -->
 
         <td>{{ u.phoneNumber || u.PhoneNumber || u.phone || '-' }}</td>
         <td>{{ u.email }}</td>
-        <td>{{ u.address }}</td>
+        <td> <span class="address-ellipsis" [attr.title]="u.address">  {{ u.address }} </span></td>
         <td>
           <div class="form-check form-switch">
             <input
@@ -92,11 +114,18 @@
           </div>
         </td>
       </tr>
+       <tr *ngIf="!dataList || dataList.length === 0">
+    <td colspan="8" class="text-center text-muted py-4">
+      <i class="fa fa-users-slash me-2"></i>
+      No users found
+    </td>
+  </tr>
     </tbody>
   </table>
 </div>
 
 <!-- Pagination -->
+ @if(dataList && dataList.length > 0){
 <div class="d-flex justify-content-between align-items-center mt-3">
   <div class="text-muted">Showing page {{ pageNumber }} of {{ totalPages }}</div>
   <ul class="pagination mb-0">
@@ -107,6 +136,7 @@
     <li class="page-item"><a class="page-link" (click)="nextPage()">&raquo;</a></li>
   </ul>
 </div>
+ }
 
 <div
   class="modal fade"
@@ -132,13 +162,13 @@
       </div>
 
       <div class="modal-body">
-        <form [formGroup]="addUserForm" (ngSubmit)="onSubmit()">
+        <form [formGroup]="addUserForm" (ngSubmit)="onSubmit()" >
           <div class="row g-3">
-            <div class="col-md-3">
+            <div class="col-md-4">
               <label class="form-label small fw-semibold"
                 >Full Name <span class="text-danger">*</span></label
               >
-              <input type="text" class="form-control" formControlName="FullName" />
+              <input type="text" class="form-control" formControlName="FullName" onlyCharacters/>
               <div
                 class="text-danger small"
                 *ngIf="addUserForm.get('FullName')?.touched && addUserForm.get('FullName')?.errors"
@@ -151,15 +181,15 @@
                 </div>
               </div>
             </div>
-            <div class="col-md-3">
+            <div class="col-md-4">
               <label class="form-label small fw-semibold"
                 >Select Gender <span class="text-danger">*</span></label
               >
-              <select class="form-control" formControlName="Gender">
-                <option value="">-- Select --</option>
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
+              <select class="form-control" appSelect2 formControlName="Gender">
+                <option value="" disabled>-- Select Gender--</option>
+                <option value="M">Male</option>
+                <option value="F">Female</option>
+                <option value="O">Other</option>
               </select>
               <div
                 class="text-danger small"
@@ -168,19 +198,19 @@
                 Gender is required
               </div>
             </div>
-            <div class="col-md-3">
-              <label class="form-label small fw-semibold">Date of Birth</label>
-              <input type="date" class="form-control" formControlName="DateOfBirth" />
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold" >Date of Birth</label>
+              <input type="date" class="form-control" formControlName="DateOfBirth"  [max]="today" />
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-4">
               <label class="form-label small fw-semibold"
                 >Select Role <span class="text-danger">*</span></label
               >
-              <select class="form-control" formControlName="RoleId">
-                <option value="">-- Select Role --</option>
+              <select class="form-control" appSelect2 formControlName="RoleId">
+              <option value="" disabled>-- Select Role --</option>
                 <option *ngFor="let r of roles" [value]="r.value">
-                  {{ r.text }} {{r.value}}
+                  {{ r.text }} 
                 </option>
               </select>
               <div
@@ -194,7 +224,7 @@
             <!-- ================= DOCTOR EXTRA FIELDS ================= -->
 
 @if(isDoctorRoleSelected){
-  <div class="col-md-3">
+  <div class="col-md-4">
   <label class="form-label small fw-semibold">
     Doctor Registration No <span class="text-danger">*</span>
   </label>
@@ -216,7 +246,7 @@
 </div>
 
 
-  <div class="col-md-3">
+  <div class="col-md-4">
   <label class="form-label small fw-semibold">
     Department <span class="text-danger">*</span> 
   </label>
@@ -248,51 +278,6 @@
     Department is required
   </div>
 </div>
-
-
- <div class="col-md-3">
-  <label class="form-label small fw-semibold">
-    Doctor Degree <span class="text-danger">*</span>
-  </label>
-  <input
-    type="text"
-    class="form-control"
-    formControlName="DoctorDegree"
-  />
-
-  <div
-    class="text-danger small"
-    *ngIf="
-      addUserForm.get('DoctorDegree')?.touched &&
-      addUserForm.get('DoctorDegree')?.errors
-    "
-  >
-    Doctor degree is required
-  </div>
-</div>
-
-
-  <div class="col-md-3">
-  <label class="form-label small fw-semibold">
-    Doctor Speciality <span class="text-danger">*</span>
-  </label>
-  <input
-    type="text"
-    class="form-control"
-    formControlName="DoctorSpeciality"
-  />
-
-  <div
-    class="text-danger small"
-    *ngIf="
-      addUserForm.get('DoctorSpeciality')?.touched &&
-      addUserForm.get('DoctorSpeciality')?.errors
-    "
-  >
-    Doctor speciality is required
-  </div>
-</div>
-
 }
 
 <!-- ======================================================= -->
@@ -318,7 +303,7 @@
               </div>
             </div> -->
 
-            <div class="col-md-3">
+            <div class="col-md-4">
               <label class="form-label small fw-semibold"
                 >Phone Number <span class="text-danger">*</span></label
               >
@@ -345,34 +330,36 @@
               </div>
             </div>
 
-            <div class="col-md-3">
-              <label class="form-label small fw-semibold">Email</label>
+            <div class="col-md-4">
+              <label class="form-label small fw-semibold">Email </label>
               <input
                 type="email"
                 class="form-control"
                 formControlName="Email"
                 (input)="onEmailInput()"
+                
               />
               <div
                 class="text-danger small"
                 *ngIf="addUserForm.get('Email')?.touched && addUserForm.get('Email')?.errors"
               >
-                <div *ngIf="addUserForm.get('Email')?.errors?.['required']">Email is required</div>
+                
                 <div *ngIf="addUserForm.get('Email')?.errors?.['email']">
                   Enter a valid email address
                 </div>
               </div>
             </div>
 
-            <div class="col-md-3">
+            <div class="col-md-4">
               <label class="form-label small fw-semibold"
-                >Password <span class="text-danger">*</span></label
+                >Password <span *ngIf="!isEditMode" class="text-danger">*</span></label
               >
               <input
                 type="password"
                 class="form-control"
                 formControlName="Password"
                 [disabled]="isEditMode"
+                [attr.readonly]="isEditMode ? true : null"
               />
               <div
                 class="text-danger small"
@@ -387,12 +374,12 @@
               </div>
             </div>
 
-            <div class="col-md-12">
-              <label class="form-label small fw-semibold">Address</label>
+           <div [ngClass]="isDoctorRoleSelected ? 'col-md-12' : 'col-md-8'">
+              <label class="form-label small fw-semibold">Address<span class="text-danger">*</span></label>
              <textarea
   class="form-control"
   formControlName="Address"
-  rows="3"
+  rows="1"
   placeholder="Enter address"
 ></textarea>
 
@@ -414,7 +401,7 @@
           </div>
           <div class="mt-3 d-flex justify-content-end">
             <button type="submit" class="btn btn-primary">
-              {{ isEditMode ? 'Update' : 'Save' }}
+              {{ isEditMode ? 'Update User' : 'Save User' }}
             </button>
           </div>
         </form>
