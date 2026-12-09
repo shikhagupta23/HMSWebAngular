@@ -1,0 +1,38 @@
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <h3 class="mb-0">{{ title() }}</h3>
+    @if (subtitle()) { <small class="text-muted">{{ subtitle() }}</small> }
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    @if (showLocation() && ctx.locations().length > 0) {
+      <div class="input-group input-group-sm" style="width: auto">
+        <span class="input-group-text"><i class="fa-solid fa-location-dot me-1"></i> Location</span>
+        <select class="form-select" aria-label="Pharmacy location" [value]="ctx.locationId()"
+          (change)="onSelect($any($event.target).value)" [disabled]="ctx.locations().length === 1">
+          @for (l of ctx.locations(); track l.id) {
+            <option [value]="l.id" [selected]="l.id === ctx.locationId()">{{ l.name }}</option>
+          }
+        </select>
+      </div>
+    }
+    <ng-content></ng-content>
+  </div>
+</div>
+
+@if (showLocation()) {
+  @if (ctx.error(); as e) {
+    <div class="alert alert-danger">
+      {{ e.message }}
+      <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="retry()">Retry</button>
+    </div>
+  } @else if (ctx.loaded() && ctx.locations().length === 0) {
+    <div class="alert alert-warning">
+      No pharmacy location is available to you yet.
+      @if (access.can('Pharmacy.Locations.Manage')) {
+        <a routerLink="/pharmacy/locations" class="alert-link">Create a location</a> to start using the pharmacy.
+      } @else {
+        Ask your administrator to create a location or assign you to one.
+      }
+    </div>
+  }
+}

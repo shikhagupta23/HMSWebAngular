@@ -1,0 +1,153 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header [title]="purchase()?.purchaseNumber || 'New purchase'" [subtitle]="locationName() ? 'Location: ' + locationName() : ''"
+    [showLocation]="id() === null">
+    @if (purchase(); as p) { <span class="badge" [class]="badge(p.status)">{{ p.status }}</span> }
+    <a routerLink="/pharmacy/purchases" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i> Back</a>
+  </app-pharmacy-header>
+
+  @if (loading()) {
+    <div class="text-center text-muted py-5"><div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading…</div>
+  } @else if (loadError(); as e) {
+    <div class="alert alert-danger">
+      {{ e.message }}
+      @if (e.kind !== 'notFound' && e.kind !== 'forbidden') {
+        <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="load()">Retry</button>
+      }
+    </div>
+  } @else {
+    <app-pharmacy-error-alert [error]="error()"></app-pharmacy-error-alert>
+    @let h = header();
+
+    <form #ngForm="ngForm" (ngSubmit)="saveDraft()">
+      <fieldset [disabled]="!isDraft() || busy()">
+        <div class="card mb-3">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-4">
+                <label class="form-label" for="pur-supplier">Supplier <span class="text-danger">*</span></label>
+                @if (isDraft()) {
+                  <select id="pur-supplier" class="form-select" name="supplierId" required [(ngModel)]="h.supplierId">
+                    <option [ngValue]="null">Select supplier</option>
+                    @for (s of suppliers(); track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
+                    @if (purchase(); as p) {
+                      @if (!suppliers().some(hasId(p.supplierId))) { <option [ngValue]="p.supplierId">{{ p.supplierName }}</option> }
+                    }
+                  </select>
+                  @if (suppliers().length === 0) {
+                    <div class="form-text">No active supplier. <a routerLink="/pharmacy/suppliers">Add a supplier</a> first.</div>
+                  }
+                } @else {
+                  <input id="pur-supplier" class="form-control" [value]="purchase()?.supplierName" readonly />
+                }
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="pur-invoice">Supplier invoice number</label>
+                <input id="pur-invoice" class="form-control" name="supplierInvoiceNumber" maxlength="100" [(ngModel)]="h.supplierInvoiceNumber" />
+              </div>
+              <div class="col-md-2">
+                <label class="form-label" for="pur-date">Invoice date</label>
+                <input id="pur-date" type="date" class="form-control" name="invoiceDate" [(ngModel)]="h.invoiceDate" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="pur-notes">Notes</label>
+                <input id="pur-notes" class="form-control" name="notes" maxlength="500" [(ngModel)]="h.notes" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header">Items</div>
+          <div class="card-body">
+            @if (isDraft()) {
+              <div class="mb-3" style="max-width: 36rem">
+                <app-pharmacy-medicine-search [locationId]="locationId()" [showStock]="false" placeholder="Add a medicine: search by name, SKU or barcode"
+                  [disabled]="busy()" (picked)="addMedicine($event)"></app-pharmacy-medicine-search>
+              </div>
+            }
+
+            @if (lines().length === 0) {
+              <p class="text-muted mb-0">No items yet.</p>
+            } @else {
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col" style="min-width: 12rem">Medicine</th>
+                      <th scope="col" style="min-width: 8rem">Batch <span class="text-danger">*</span></th>
+                      <th scope="col">Expiry <span class="text-danger">*</span></th>
+                      <th scope="col" style="min-width: 7rem">Unit</th>
+                      <th scope="col" style="min-width: 6rem">Qty <span class="text-danger">*</span></th>
+                      <th scope="col" style="min-width: 5rem">Free</th>
+                      <th scope="col" style="min-width: 7rem">Rate <span class="text-danger">*</span></th>
+                      <th scope="col" style="min-width: 7rem">MRP <span class="text-danger">*</span></th>
+                      <th scope="col" style="min-width: 7rem">Sale rate</th>
+                      <th scope="col" style="min-width: 5rem">Tax %</th>
+                      <th scope="col" class="text-end">Amount</th>
+                      <th scope="col"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (line of lines(); track $index; let i = $index) {
+                      <tr>
+                        <td>
+                          {{ line.medicineName }}
+                          <small class="text-muted d-block">{{ baseUnitsText(line) }}</small>
+                        </td>
+                        <td><input class="form-control form-control-sm" [name]="'batch' + i" required maxlength="100" aria-label="Batch number" [(ngModel)]="line.batchNumber" /></td>
+                        <td><input type="date" class="form-control form-control-sm" [name]="'expiry' + i" required aria-label="Expiry date" [(ngModel)]="line.expiryDate" /></td>
+                        <td>
+                          <select class="form-select form-select-sm" [name]="'unit' + i" aria-label="Unit" [(ngModel)]="line.unitId">
+                            @for (u of line.units; track u.id) { <option [ngValue]="u.id">{{ u.unitName }}</option> }
+                          </select>
+                        </td>
+                        <td><input type="number" class="form-control form-control-sm" [name]="'qty' + i" required min="0" step="any" aria-label="Quantity" [(ngModel)]="line.quantity" /></td>
+                        <td><input type="number" class="form-control form-control-sm" [name]="'free' + i" min="0" step="any" aria-label="Free quantity" [(ngModel)]="line.freeQuantity" /></td>
+                        <td><input type="number" class="form-control form-control-sm" [name]="'rate' + i" required min="0" step="any" aria-label="Purchase rate per unit" [(ngModel)]="line.purchaseRate" /></td>
+                        <td><input type="number" class="form-control form-control-sm" [name]="'mrp' + i" required min="0" step="any" aria-label="MRP per unit" [(ngModel)]="line.mrp" /></td>
+                        <td><input type="number" class="form-control form-control-sm" [name]="'sale' + i" min="0" step="any" aria-label="Sale rate per unit" placeholder="MRP" [(ngModel)]="line.saleRate" /></td>
+                        <td><input type="number" class="form-control form-control-sm" [name]="'tax' + i" min="0" max="100" step="any" aria-label="Tax percent" [(ngModel)]="line.taxPercent" /></td>
+                        <td class="text-end text-nowrap">₹{{ amount(line) | number: '1.2-2' }}</td>
+                        <td class="text-end">
+                          @if (isDraft()) {
+                            <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Remove item" (click)="removeLine(i)"><i class="fa-solid fa-trash"></i></button>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+              <div class="form-text">Rate, MRP and sale rate are per invoiced unit. Leave sale rate empty to sell at MRP.</div>
+            }
+          </div>
+          <div class="card-footer d-flex flex-wrap justify-content-end gap-4">
+            @if (isDraft()) { <span>Amount before tax: <strong>₹{{ estimatedTotal() | number: '1.2-2' }}</strong></span> }
+            @if (purchase(); as p) {
+              <span>Sub total: <strong>₹{{ p.subTotal | number: '1.2-2' }}</strong></span>
+              <span>Tax: <strong>₹{{ p.taxTotal | number: '1.2-2' }}</strong></span>
+              <span>Grand total: <strong>₹{{ p.grandTotal | number: '1.2-2' }}</strong></span>
+            }
+          </div>
+        </div>
+      </fieldset>
+
+      @if (purchase()?.status === 'Received') {
+        <p class="text-muted">Received into stock on {{ purchase()?.receivedAt | date: 'dd MMM yyyy, h:mm a' }}.</p>
+      }
+
+      @if (isDraft()) {
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-outline-primary" [disabled]="ngForm.invalid || busy() || lines().length === 0">Save draft</button>
+          <button type="button" class="btn btn-primary" [disabled]="ngForm.invalid || busy() || lines().length === 0" (click)="receive()">
+            @if (busy()) { <span class="spinner-border spinner-border-sm me-1" role="status"></span> }
+            Receive into stock
+          </button>
+          @if (id() !== null) {
+            <button type="button" class="btn btn-outline-danger ms-auto" [disabled]="busy()" (click)="cancelPurchase()">Cancel purchase</button>
+          }
+        </div>
+      }
+    </form>
+  }
+</div>

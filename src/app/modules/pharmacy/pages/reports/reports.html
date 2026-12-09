@@ -1,0 +1,96 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Pharmacy reports" subtitle="Sales for a period and the value of the stock in hand."></app-pharmacy-header>
+
+  <div class="card mb-3">
+    <div class="card-header">
+      <form class="row g-2 align-items-center" (submit)="$event.preventDefault(); loadSales()">
+        <div class="col-auto fw-medium">Sales summary</div>
+        <div class="col-auto"><input type="date" class="form-control form-control-sm" aria-label="From" [value]="from()" (change)="from.set($any($event.target).value)" /></div>
+        <div class="col-auto"><input type="date" class="form-control form-control-sm" aria-label="To" [value]="to()" (change)="to.set($any($event.target).value)" /></div>
+        <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary" [disabled]="salesLoading()">Show</button></div>
+      </form>
+    </div>
+    <div class="card-body">
+      <app-pharmacy-error-alert [error]="salesError()"></app-pharmacy-error-alert>
+      @if (salesLoading() && !sales()) {
+        <div class="text-muted"><div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading…</div>
+      } @else if (sales(); as s) {
+        <div class="row g-3">
+          <div class="col-6 col-lg-3">
+            <small class="text-muted d-block">Net sales</small>
+            <div class="fs-3 fw-semibold">₹{{ s.netSales | number: '1.2-2' }}</div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <small class="text-muted d-block">Gross sales</small>
+            <div class="fs-3 fw-semibold">₹{{ s.grossSales | number: '1.2-2' }}</div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <small class="text-muted d-block">Refunded</small>
+            <div class="fs-3 fw-semibold">₹{{ s.refundedAmount | number: '1.2-2' }}</div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <small class="text-muted d-block">Bills</small>
+            <div class="fs-3 fw-semibold">{{ s.billCount }}</div>
+            <small class="text-muted">{{ s.cancelledBillCount }} cancelled</small>
+          </div>
+        </div>
+        <div class="row g-3 mt-1">
+          <div class="col-lg-6">
+            <table class="table table-sm mb-0">
+              <tbody>
+                <tr><td>Sub total</td><td class="text-end">₹{{ s.subTotal | number: '1.2-2' }}</td></tr>
+                <tr><td>Discount</td><td class="text-end">−₹{{ s.discountTotal | number: '1.2-2' }}</td></tr>
+                <tr><td>Tax</td><td class="text-end">₹{{ s.taxTotal | number: '1.2-2' }}</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="col-lg-6">
+            <table class="table table-sm mb-0">
+              <thead><tr><th scope="col">Collected by</th><th scope="col" class="text-end">Amount</th></tr></thead>
+              <tbody>
+                @for (p of s.paymentsByMode; track p.paymentMode) {
+                  <tr><td>{{ p.paymentMode }}</td><td class="text-end">₹{{ p.amount | number: '1.2-2' }}</td></tr>
+                } @empty {
+                  <tr><td colspan="2" class="text-muted">No payments in this period.</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header d-flex justify-content-between align-items-center">
+      <span class="fw-medium">Stock valuation</span>
+      <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="valuationLoading()" (click)="loadValuation()">Refresh</button>
+    </div>
+    <div class="card-body">
+      <app-pharmacy-error-alert [error]="valuationError()"></app-pharmacy-error-alert>
+      @if (valuationLoading() && !valuation()) {
+        <div class="text-muted"><div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading…</div>
+      } @else if (valuation(); as v) {
+        <div class="row g-3">
+          <div class="col-6 col-lg-3">
+            <small class="text-muted d-block">Saleable stock at sale rate</small>
+            <div class="fs-4 fw-semibold">₹{{ v.sellableValueAtSaleRate | number: '1.2-2' }}</div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <small class="text-muted d-block">Saleable stock at purchase rate</small>
+            <div class="fs-4 fw-semibold">₹{{ v.sellableValueAtPurchaseRate | number: '1.2-2' }}</div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <small class="text-muted d-block">All stock on hand at purchase rate</small>
+            <div class="fs-4 fw-semibold">₹{{ v.onHandValueAtPurchaseRate | number: '1.2-2' }}</div>
+          </div>
+          <div class="col-6 col-lg-3">
+            <small class="text-muted d-block">Not saleable (expired, quarantined, blocked)</small>
+            <div class="fs-4 fw-semibold">₹{{ v.nonSellableValueAtPurchaseRate | number: '1.2-2' }}</div>
+          </div>
+        </div>
+        <small class="text-muted d-block mt-2">As of {{ v.asOf | date: 'dd MMM yyyy, h:mm a' }}</small>
+      }
+    </div>
+  </div>
+</div>

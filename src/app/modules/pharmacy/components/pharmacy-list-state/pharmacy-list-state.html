@@ -1,0 +1,31 @@
+@if (list().error(); as e) {
+  <div class="alert" [class.alert-warning]="e.kind === 'forbidden'" [class.alert-danger]="e.kind !== 'forbidden'">
+    {{ e.fullMessage }}
+    @if (e.kind !== 'forbidden') {
+      <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="list().reload()">Retry</button>
+    }
+  </div>
+} @else if (list().loading() && list().items().length === 0) {
+  <div class="text-center text-muted py-5">
+    <div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading…
+  </div>
+} @else if (list().items().length === 0) {
+  <div class="text-center text-muted py-5">{{ empty() }}</div>
+} @else {
+  <ng-content></ng-content>
+
+  @if (list().pagination(); as p) {
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 px-3 py-2 border-top">
+      <small class="text-muted">
+        {{ (p.page - 1) * p.pageSize + 1 }}–{{ (p.page - 1) * p.pageSize + list().items().length }} of {{ p.totalCount }}
+      </small>
+      @if (p.totalPages > 1) {
+        <div class="btn-group btn-group-sm">
+          <button type="button" class="btn btn-outline-secondary" [disabled]="p.page <= 1" (click)="go(p.page - 1)">Previous</button>
+          <span class="btn btn-outline-secondary disabled">Page {{ p.page }} of {{ p.totalPages }}</span>
+          <button type="button" class="btn btn-outline-secondary" [disabled]="p.page >= p.totalPages" (click)="go(p.page + 1)">Next</button>
+        </div>
+      }
+    </div>
+  }
+}

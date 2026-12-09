@@ -1,0 +1,146 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header [title]="id() === null ? 'Add medicine' : canEdit ? 'Edit medicine' : 'Medicine'" [showLocation]="false">
+    <a routerLink="/pharmacy/medicines" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i> Back</a>
+  </app-pharmacy-header>
+
+  @if (loading()) {
+    <div class="text-center text-muted py-5"><div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading…</div>
+  } @else if (loadError(); as e) {
+    <div class="alert alert-danger">
+      {{ e.message }}
+      @if (e.kind !== 'notFound' && e.kind !== 'forbidden') {
+        <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="load()">Retry</button>
+      }
+    </div>
+  } @else {
+    @let f = form();
+    <form (ngSubmit)="save()" #ngForm="ngForm">
+      <fieldset [disabled]="!canEdit || saving()">
+        <app-pharmacy-error-alert [error]="saveError()"></app-pharmacy-error-alert>
+
+        <div class="card mb-3">
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label" for="med-name">Name <span class="text-danger">*</span></label>
+                <input id="med-name" class="form-control" name="name" required maxlength="200" [(ngModel)]="f.name" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="med-generic">Generic name</label>
+                <input id="med-generic" class="form-control" name="genericName" maxlength="200" [(ngModel)]="f.genericName" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="med-brand">Brand</label>
+                <input id="med-brand" class="form-control" name="brandName" maxlength="200" [(ngModel)]="f.brandName" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="med-strength">Strength</label>
+                <input id="med-strength" class="form-control" name="strength" placeholder="e.g. 500 mg" maxlength="100" [(ngModel)]="f.strength" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="med-form">Dosage form</label>
+                <input id="med-form" class="form-control" name="dosageForm" placeholder="e.g. Tablet" maxlength="100" [(ngModel)]="f.dosageForm" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="med-base">Base unit <span class="text-danger">*</span></label>
+                <input id="med-base" class="form-control" name="baseUnit" required placeholder="e.g. TABLET" maxlength="50" [(ngModel)]="f.baseUnit" />
+                <div class="form-text">The smallest unit sold. Stock is always counted in it.</div>
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="med-sku">SKU</label>
+                <input id="med-sku" class="form-control" name="sku" maxlength="100" [(ngModel)]="f.sku" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="med-barcode">Barcode</label>
+                <input id="med-barcode" class="form-control" name="barcode" maxlength="100" [(ngModel)]="f.barcode" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="med-hsn">HSN code</label>
+                <input id="med-hsn" class="form-control" name="hsnCode" maxlength="50" [(ngModel)]="f.hsnCode" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="med-tax">Tax %</label>
+                <input id="med-tax" type="number" class="form-control" name="taxPercent" min="0" max="100" step="0.01" [(ngModel)]="f.taxPercent" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="med-reorder">Reorder level (base units)</label>
+                <input id="med-reorder" type="number" class="form-control" name="reorderLevel" min="0" step="any" [(ngModel)]="f.reorderLevel" />
+              </div>
+              <div class="col-md-6 d-flex flex-wrap align-items-end gap-3">
+                <div class="form-check">
+                  <input id="med-rx" type="checkbox" class="form-check-input" name="requiresPrescription" [(ngModel)]="f.requiresPrescription" />
+                  <label class="form-check-label" for="med-rx">Requires prescription</label>
+                </div>
+                <div class="form-check">
+                  <input id="med-controlled" type="checkbox" class="form-check-input" name="isControlled" [(ngModel)]="f.isControlled" />
+                  <label class="form-check-label" for="med-controlled">Controlled drug</label>
+                </div>
+                <div class="form-check">
+                  <input id="med-fraction" type="checkbox" class="form-check-input" name="allowFractionalQuantity" [(ngModel)]="f.allowFractionalQuantity" />
+                  <label class="form-check-label" for="med-fraction">Allow fractional quantity</label>
+                </div>
+                <div class="form-check">
+                  <input id="med-active" type="checkbox" class="form-check-input" name="isActive" [(ngModel)]="f.isActive" />
+                  <label class="form-check-label" for="med-active">Active</label>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Pack units</span>
+            @if (canEdit) {
+              <button type="button" class="btn btn-sm btn-outline-primary" (click)="addUnit()"><i class="fa-solid fa-plus me-1"></i> Add unit</button>
+            }
+          </div>
+          <div class="card-body">
+            @if (f.units.length === 0) {
+              <p class="text-muted mb-0">
+                No pack units. Add one (for example STRIP = 10 {{ f.baseUnit || 'base units' }}) to buy or sell in packs.
+              </p>
+            } @else {
+              <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                  <thead>
+                    <tr>
+                      <th scope="col">Unit name</th>
+                      <th scope="col">Contains ({{ f.baseUnit || 'base units' }})</th>
+                      <th scope="col">Can be sold</th>
+                      <th scope="col"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (u of f.units; track $index; let i = $index) {
+                      <tr>
+                        <td><input class="form-control form-control-sm" [name]="'unitName' + i" required maxlength="50" aria-label="Unit name" placeholder="e.g. STRIP" [(ngModel)]="u.unitName" /></td>
+                        <td><input type="number" class="form-control form-control-sm" [name]="'unitQty' + i" required min="0" step="any" aria-label="Base units in this unit" [(ngModel)]="u.baseUnitQuantity" /></td>
+                        <td><input type="checkbox" class="form-check-input" [name]="'unitSell' + i" aria-label="Can be sold" [(ngModel)]="u.isSellable" /></td>
+                        <td class="text-end">
+                          @if (canEdit) {
+                            <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Remove unit" (click)="removeUnit(i)"><i class="fa-solid fa-trash"></i></button>
+                          }
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </div>
+        </div>
+
+        @if (canEdit) {
+          <div class="d-flex gap-2">
+            <button type="submit" class="btn btn-primary" [disabled]="ngForm.invalid || saving()">
+              @if (saving()) { <span class="spinner-border spinner-border-sm me-1" role="status"></span> }
+              Save
+            </button>
+            <a routerLink="/pharmacy/medicines" class="btn btn-outline-secondary">Cancel</a>
+          </div>
+        }
+      </fieldset>
+    </form>
+  }
+</div>

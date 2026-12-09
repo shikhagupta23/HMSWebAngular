@@ -1,0 +1,243 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="New sale" subtitle="Batches are picked automatically, earliest expiry first.">
+    <a routerLink="/pharmacy/billing" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-list me-1"></i> Bills</a>
+  </app-pharmacy-header>
+
+  @if (completed(); as bill) {
+    <div class="card border-success">
+      <div class="card-body text-center py-5">
+        <i class="fa-solid fa-circle-check fa-3x text-success mb-3"></i>
+        <h4 class="mb-1">Bill {{ bill.billNumber }} created</h4>
+        <p class="text-muted mb-4">
+          Total ₹{{ bill.grandTotal | number: '1.2-2' }} · Paid ₹{{ bill.paidAmount | number: '1.2-2' }}
+          @if (bill.balanceAmount > 0) { · Balance ₹{{ bill.balanceAmount | number: '1.2-2' }} }
+        </p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+          <button type="button" class="btn btn-primary" [disabled]="printing()" (click)="print(bill)">
+            <i class="fa-solid fa-print me-1"></i> Print invoice
+          </button>
+          <a [routerLink]="['/pharmacy/billing', bill.id]" class="btn btn-outline-primary">View bill</a>
+          <button type="button" class="btn btn-success" (click)="newSale()"><i class="fa-solid fa-plus me-1"></i> New sale</button>
+        </div>
+      </div>
+    </div>
+  } @else if (ctx.locationId()) {
+    @let c = customer();
+    <div class="row g-3">
+      <div class="col-lg-8">
+        <div class="card mb-3">
+          <div class="card-body">
+            <app-pharmacy-medicine-search [locationId]="ctx.locationId()" [disabled]="submitting()" (picked)="add($event)"></app-pharmacy-medicine-search>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Cart</span>
+            @if (previewing()) { <small class="text-muted"><span class="spinner-border spinner-border-sm me-1" role="status"></span> Updating prices…</small> }
+          </div>
+          @if (cart().length === 0) {
+            <div class="card-body text-center text-muted py-5">Search for a medicine above to start the bill.</div>
+          } @else {
+            <div class="table-responsive">
+              <table class="table align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th scope="col">Medicine</th>
+                    <th scope="col" style="width: 8rem">Unit</th>
+                    <th scope="col" style="width: 7rem">Qty</th>
+                    <th scope="col" style="width: 7rem">Disc %</th>
+                    <th scope="col" class="text-end">Amount</th>
+                    <th scope="col"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (line of cart(); track line.medicine.medicineId; let i = $index) {
+                    @let priced = linePreview(i);
+                    <tr [class.table-danger]="priced && priced.shortBaseUnits > 0">
+                      <td>
+                        <span class="fw-medium">{{ line.medicine.medicineName }}</span>
+                        @if (line.medicine.strength) { <span> {{ line.medicine.strength }}</span> }
+                        @if (line.medicine.requiresPrescription) { <span class="badge bg-info text-dark ms-1">Rx</span> }
+                        <small class="text-muted d-block">
+                          In stock: {{ line.medicine.sellableStockBaseUnits | number: '1.0-3' }} {{ line.medicine.baseUnit }}
+                        </small>
+                        @if (priced) {
+                          @for (a of priced.allocations; track a.batchId) {
+                            <small class="text-muted d-block">
+                              Batch {{ a.batchNumber }} · exp {{ a.expiryDate | date: 'MMM yyyy' }} · {{ a.quantityBaseUnits | number: '1.0-3' }} × ₹{{ a.ratePerBaseUnit | number: '1.2-4' }}
+                            </small>
+                          }
+                          @if (priced.shortBaseUnits > 0) {
+                            <small class="text-danger d-block">Short by {{ priced.shortBaseUnits | number: '1.0-3' }} {{ priced.baseUnit }}</small>
+                          }
+                        }
+                      </td>
+                      <td>
+                        @if (line.medicine.sellableUnits.length > 1) {
+                          <select class="form-select form-select-sm" aria-label="Unit" [(ngModel)]="line.unitId" (ngModelChange)="refresh()">
+                            @for (u of line.medicine.sellableUnits; track u.id) { <option [ngValue]="u.id">{{ u.unitName }}</option> }
+                          </select>
+                        } @else {
+                          {{ line.medicine.sellableUnits[0]?.unitName || line.medicine.baseUnit }}
+                        }
+                      </td>
+                      <td>
+                        <input type="number" class="form-control form-control-sm" aria-label="Quantity" min="0"
+                          [step]="line.medicine.allowFractionalQuantity ? 'any' : 1" [(ngModel)]="line.quantity" (ngModelChange)="refresh()" />
+                      </td>
+                      <td>
+                        <input type="number" class="form-control form-control-sm" aria-label="Discount percent" min="0" max="100" step="any"
+                          [(ngModel)]="line.discountPercent" (ngModelChange)="refresh()" />
+                      </td>
+                      <td class="text-end text-nowrap">
+                        @if (priced) {
+                          <span class="fw-medium">₹{{ priced.lineTotal | number: '1.2-2' }}</span>
+                          @if (priced.discountAmount > 0) { <small class="text-muted d-block">−₹{{ priced.discountAmount | number: '1.2-2' }} discount</small> }
+                        } @else { — }
+                      </td>
+                      <td class="text-end">
+                        <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Remove from cart" [disabled]="submitting()" (click)="remove(i)">
+                          <i class="fa-solid fa-trash"></i>
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+
+        @if (shortages().length > 0) {
+          <div class="alert alert-danger mt-3 mb-0">
+            <strong>Not enough stock.</strong> Reduce the quantity or remove the item:
+            <ul class="mb-0 mt-1 ps-3">
+              @for (s of shortages(); track s.medicineId) {
+                <li>{{ s.medicineName }}: asked {{ s.requestedBaseUnits | number: '1.0-3' }}, available {{ s.availableBaseUnits | number: '1.0-3' }} {{ s.baseUnit }}</li>
+              }
+            </ul>
+          </div>
+        }
+        @if (previewError(); as e) {
+          <div class="alert alert-danger mt-3 mb-0">
+            {{ e.fullMessage }}
+            <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="refresh()">Retry</button>
+          </div>
+        }
+      </div>
+
+      <div class="col-lg-4">
+        <div class="card mb-3">
+          <div class="card-header">Customer</div>
+          <div class="card-body">
+            @if (patient(); as p) {
+              <div class="d-flex justify-content-between align-items-center mb-2">
+                <span><i class="fa-solid fa-user-injured me-1"></i> {{ p.fullName }} <small class="text-muted">{{ p.phone }}</small></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary" (click)="clearPatient()">Unlink</button>
+              </div>
+            } @else {
+              <div class="position-relative mb-2">
+                <input type="search" class="form-control form-control-sm" placeholder="Find registered patient (name or phone)" aria-label="Find patient"
+                  autocomplete="off" [value]="patientTerm()" (input)="onPatientInput($any($event.target).value)" (blur)="patientOpen.set(false)" />
+                @if (patientOpen()) {
+                  <div class="list-group position-absolute w-100 shadow" style="z-index: 1040">
+                    @for (p of patientResults(); track p.userId) {
+                      <button type="button" class="list-group-item list-group-item-action" (mousedown)="$event.preventDefault(); pickPatient(p)">
+                        {{ p.fullName }} <small class="text-muted">{{ p.phone }}</small>
+                      </button>
+                    } @empty {
+                      <div class="list-group-item text-muted">No patient found. Enter the name below for a walk-in.</div>
+                    }
+                  </div>
+                }
+              </div>
+            }
+            <div class="row g-2">
+              <div class="col-7"><input class="form-control form-control-sm" placeholder="Customer name" aria-label="Customer name" maxlength="200" [(ngModel)]="c.name" /></div>
+              <div class="col-5"><input class="form-control form-control-sm" placeholder="Phone" aria-label="Customer phone" maxlength="30" [(ngModel)]="c.phone" /></div>
+              <div class="col-12"><input class="form-control form-control-sm" placeholder="Prescription reference / doctor" aria-label="Prescription reference" maxlength="200" [(ngModel)]="c.prescriptionReference" /></div>
+              <div class="col-12"><input class="form-control form-control-sm" placeholder="Notes" aria-label="Notes" maxlength="500" [(ngModel)]="c.notes" /></div>
+            </div>
+            @if (needsPrescription()) {
+              <small class="text-warning d-block mt-2"><i class="fa-solid fa-triangle-exclamation me-1"></i> The cart has prescription-only medicines. Record the prescription reference.</small>
+            }
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header">Total</div>
+          <div class="card-body">
+            @if (preview(); as p) {
+              <div class="d-flex justify-content-between"><span>Sub total</span><span>₹{{ p.totals.subTotal | number: '1.2-2' }}</span></div>
+              <div class="d-flex justify-content-between"><span>Discount</span><span>−₹{{ p.totals.discountTotal | number: '1.2-2' }}</span></div>
+              <div class="d-flex justify-content-between">
+                <span>Tax @if (p.pricesIncludeTax) { <small class="text-muted">(included)</small> }</span>
+                <span>₹{{ p.totals.taxTotal | number: '1.2-2' }}</span>
+              </div>
+              @if (p.totals.roundOff !== 0) {
+                <div class="d-flex justify-content-between"><span>Round off</span><span>₹{{ p.totals.roundOff | number: '1.2-2' }}</span></div>
+              }
+              <hr class="my-2" />
+              <div class="d-flex justify-content-between fs-4 fw-semibold"><span>To pay</span><span>₹{{ p.totals.grandTotal | number: '1.2-2' }}</span></div>
+            } @else {
+              <div class="text-muted">{{ cart().length === 0 ? 'The cart is empty.' : previewing() ? 'Calculating…' : 'Enter a quantity for every item.' }}</div>
+            }
+          </div>
+        </div>
+
+        <div class="card mb-3">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Payment</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="submitting()" (click)="addPayment()">Split</button>
+          </div>
+          <div class="card-body">
+            @for (row of payments(); track $index; let i = $index) {
+              <div class="row g-2 mb-2">
+                <div class="col-5">
+                  <select class="form-select form-select-sm" aria-label="Payment mode" [(ngModel)]="row.paymentMode" (ngModelChange)="paymentEdited()">
+                    @for (m of paymentModes; track m) { <option [value]="m">{{ m }}</option> }
+                  </select>
+                </div>
+                <div class="col-5">
+                  <input type="number" class="form-control form-control-sm" aria-label="Amount" min="0" step="0.01" [(ngModel)]="row.amount" (ngModelChange)="paymentEdited()" />
+                </div>
+                <div class="col-2 text-end">
+                  @if (payments().length > 1) {
+                    <button type="button" class="btn btn-sm btn-outline-danger" aria-label="Remove payment" (click)="removePayment(i)"><i class="fa-solid fa-xmark"></i></button>
+                  }
+                </div>
+                @if (row.paymentMode !== 'CASH') {
+                  <div class="col-12">
+                    <input class="form-control form-control-sm" placeholder="Reference / transaction number" aria-label="Payment reference" maxlength="100" [(ngModel)]="row.reference" />
+                  </div>
+                }
+              </div>
+            }
+            @if (preview()) {
+              @if (balance() > 0) {
+                <small class="text-warning d-block">Balance due ₹{{ balance() | number: '1.2-2' }}. The bill is accepted only if your pharmacy allows partial payment.</small>
+              } @else if (balance() < 0) {
+                <small class="text-danger d-block">Payments exceed the total by ₹{{ -balance() | number: '1.2-2' }}.</small>
+              }
+            }
+          </div>
+        </div>
+
+        @if (submitError(); as e) {
+          <div class="alert alert-danger">
+            {{ e.fullMessage }}
+            @if (e.kind === 'network' || e.kind === 'server') {
+              <div class="small mt-1">It is safe to press Create bill again: the same bill is never created twice.</div>
+            }
+          </div>
+        }
+
+        <button type="button" class="btn btn-success btn-lg w-100" [disabled]="!canSubmit()" (click)="submit()">
+          @if (submitting()) { <span class="spinner-border spinner-border-sm me-1" role="status"></span> }
+          Create bill
+        </button>
+      </div>
+    </div>
+  }
+</div>

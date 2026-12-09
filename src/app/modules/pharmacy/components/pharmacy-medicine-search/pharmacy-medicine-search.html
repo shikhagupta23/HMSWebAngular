@@ -1,0 +1,45 @@
+<div class="position-relative">
+  <div class="input-group">
+    <span class="input-group-text">
+      @if (searching()) { <span class="spinner-border spinner-border-sm" role="status"></span> }
+      @else { <i class="fa-solid fa-magnifying-glass"></i> }
+    </span>
+    <input #box type="search" class="form-control" autocomplete="off" [placeholder]="placeholder()" [attr.aria-label]="placeholder()"
+      [value]="term()" [disabled]="disabled() || !locationId()" (input)="onInput($any($event.target).value)"
+      (keydown)="onKey($event)" (focus)="open.set(results().length > 0)" (blur)="open.set(false)" />
+  </div>
+
+  @if (open()) {
+    <div class="list-group position-absolute w-100 shadow" style="z-index: 1050; max-height: 22rem; overflow-y: auto">
+      @if (error()) {
+        <div class="list-group-item text-danger">{{ error() }}</div>
+      } @else if (results().length === 0) {
+        <div class="list-group-item text-muted">No medicine matches "{{ term() }}".</div>
+      }
+      @for (r of results(); track r.medicineId; let i = $index) {
+        <button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-start gap-3"
+          [class.active]="i === active()" (mousedown)="$event.preventDefault(); pick(r)" (mouseenter)="active.set(i)">
+          <span>
+            <span class="fw-medium">{{ r.medicineName }}</span>
+            @if (r.strength) { <span> {{ r.strength }}</span> }
+            @if (r.dosageForm) { <span class="small"> · {{ r.dosageForm }}</span> }
+            @if (r.requiresPrescription) { <span class="badge bg-info text-dark ms-1">Rx</span> }
+            @if (r.genericName) { <small class="d-block opacity-75">{{ r.genericName }}</small> }
+          </span>
+          @if (showStock()) {
+            <span class="text-end text-nowrap">
+              @if (r.hasSellableStock) {
+                <span class="badge bg-success">{{ r.sellableStockBaseUnits | number: '1.0-3' }} {{ r.baseUnit }}</span>
+                @if (r.saleRatePerBaseUnit !== undefined && r.saleRatePerBaseUnit !== null) {
+                  <small class="d-block opacity-75">₹{{ r.saleRatePerBaseUnit | number: '1.2-2' }} / {{ r.baseUnit }}</small>
+                }
+              } @else {
+                <span class="badge bg-danger">Out of stock</span>
+              }
+            </span>
+          }
+        </button>
+      }
+    </div>
+  }
+</div>

@@ -1,0 +1,70 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Refunds" subtitle="To refund items, open the bill and choose Refund items."></app-pharmacy-header>
+
+  <form class="row g-2 mb-3 align-items-center" (submit)="$event.preventDefault(); search()">
+    <div class="col-md-2"><input type="date" class="form-control" aria-label="From" [value]="from()" (change)="from.set($any($event.target).value)" /></div>
+    <div class="col-md-2"><input type="date" class="form-control" aria-label="To" [value]="to()" (change)="to.set($any($event.target).value)" /></div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
+  </form>
+
+  <div class="card">
+    <app-pharmacy-list-state [list]="list" empty="No refunds in this period.">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Refund</th>
+              <th scope="col">When</th>
+              <th scope="col">Bill</th>
+              <th scope="col">Reason</th>
+              <th scope="col">Mode</th>
+              <th scope="col" class="text-end">Amount</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of list.items(); track r.id) {
+              <tr>
+                <td class="fw-medium">{{ r.refundNumber }}</td>
+                <td class="text-nowrap">{{ r.createdAt | date: 'dd MMM yyyy, h:mm a' }}</td>
+                <td><a [routerLink]="['/pharmacy/billing', r.billId]">{{ r.billNumber }}</a></td>
+                <td>{{ r.reason }}</td>
+                <td>
+                  {{ r.refundMode }}
+                  @if (r.refundReference) { <small class="text-muted d-block">{{ r.refundReference }}</small> }
+                </td>
+                <td class="text-end">₹{{ r.totalAmount | number: '1.2-2' }}</td>
+                <td class="text-end">
+                  <button type="button" class="btn btn-sm btn-outline-secondary" (click)="toggle(r)">{{ open()?.id === r.id ? 'Hide items' : 'Items' }}</button>
+                </td>
+              </tr>
+              @if (open(); as details) {
+                @if (details.id === r.id) {
+                  <tr>
+                    <td colspan="7" class="bg-light">
+                      <table class="table table-sm mb-0">
+                        <thead><tr><th scope="col">Medicine</th><th scope="col">Batch</th><th scope="col" class="text-end">Quantity</th><th scope="col" class="text-end">Amount</th><th scope="col">Returned stock</th><th scope="col">Remarks</th></tr></thead>
+                        <tbody>
+                          @for (item of details.items ?? []; track item.id) {
+                            <tr>
+                              <td>{{ item.medicineName }}</td>
+                              <td>{{ item.batchNumber }}</td>
+                              <td class="text-end">{{ item.quantityBaseUnits | number: '1.0-3' }}</td>
+                              <td class="text-end">₹{{ item.amount | number: '1.2-2' }}</td>
+                              <td>{{ dispositionLabels[item.stockDisposition] }}</td>
+                              <td>{{ item.remarks || '—' }}</td>
+                            </tr>
+                          }
+                        </tbody>
+                      </table>
+                    </td>
+                  </tr>
+                }
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-pharmacy-list-state>
+  </div>
+</div>

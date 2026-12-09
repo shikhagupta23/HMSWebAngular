@@ -1,0 +1,64 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Bills" subtitle="Pharmacy sales of the selected location.">
+    @if (access.can('Pharmacy.Billing.Create') && ctx.locationId()) {
+      <a routerLink="/pharmacy/billing/new" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i> New sale</a>
+    }
+  </app-pharmacy-header>
+
+  <form class="row g-2 mb-3" (submit)="$event.preventDefault(); search()">
+    <div class="col-md-4">
+      <input type="search" class="form-control" placeholder="Bill number, customer name or phone" aria-label="Search bills"
+        [value]="term()" (input)="term.set($any($event.target).value)" />
+    </div>
+    <div class="col-md-2">
+      <select class="form-select" aria-label="Status" [value]="status()" (change)="status.set($any($event.target).value); search()">
+        <option value="">All statuses</option>
+        <option value="Posted">Posted</option>
+        <option value="PartiallyRefunded">Partially refunded</option>
+        <option value="Refunded">Refunded</option>
+        <option value="Cancelled">Cancelled</option>
+      </select>
+    </div>
+    <div class="col-md-2"><input type="date" class="form-control" aria-label="From" [value]="from()" (change)="from.set($any($event.target).value)" /></div>
+    <div class="col-md-2"><input type="date" class="form-control" aria-label="To" [value]="to()" (change)="to.set($any($event.target).value)" /></div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
+  </form>
+
+  <div class="card">
+    <app-pharmacy-list-state [list]="list" empty="No bills found for these filters.">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Bill</th>
+              <th scope="col">Date</th>
+              <th scope="col">Customer</th>
+              <th scope="col">Status</th>
+              <th scope="col">Payment</th>
+              <th scope="col" class="text-end">Total</th>
+              <th scope="col" class="text-end">Refunded</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of list.items(); track b.id) {
+              <tr>
+                <td class="fw-medium">{{ b.billNumber }}</td>
+                <td class="text-nowrap">{{ b.billDate | date: 'dd MMM yyyy, h:mm a' }}</td>
+                <td>
+                  {{ b.customerName || 'Walk-in' }}
+                  @if (b.customerPhone) { <small class="text-muted d-block">{{ b.customerPhone }}</small> }
+                </td>
+                <td><span class="badge" [class]="badge(b.status)">{{ b.status }}</span></td>
+                <td><span class="badge" [class]="badge(b.paymentStatus)">{{ b.paymentStatus }}</span></td>
+                <td class="text-end">₹{{ b.grandTotal | number: '1.2-2' }}</td>
+                <td class="text-end">{{ b.refundedAmount > 0 ? '₹' + (b.refundedAmount | number: '1.2-2') : '—' }}</td>
+                <td class="text-end"><a [routerLink]="['/pharmacy/billing', b.id]" class="btn btn-sm btn-outline-primary">View</a></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-pharmacy-list-state>
+  </div>
+</div>

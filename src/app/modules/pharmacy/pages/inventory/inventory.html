@@ -1,0 +1,320 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Inventory" subtitle="Batch-wise stock of the selected location. Quantities are in base units."></app-pharmacy-header>
+
+  <ul class="nav nav-tabs mb-3">
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="tab() === 'stock'" (click)="show('stock')">Stock</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="tab() === 'low'" (click)="show('low')">Low stock</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="tab() === 'near'" (click)="show('near')">Near expiry</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="tab() === 'expired'" (click)="show('expired')">Expired</button></li>
+    <li class="nav-item"><button type="button" class="nav-link" [class.active]="tab() === 'ledger'" (click)="show('ledger')">Stock ledger</button></li>
+  </ul>
+
+  <!-- Stock adjustment -->
+  @if (adjusting(); as a) {
+    <div class="card mb-3 border-primary">
+      <div class="card-header">
+        Adjust {{ a.batch.medicineName }}, batch {{ a.batch.batchNumber }}
+        <small class="text-muted ms-2">Available {{ a.batch.availableQtyBaseUnits | number: '1.0-3' }} {{ a.batch.baseUnit }} · {{ a.batch.batchStatus }}</small>
+      </div>
+      <div class="card-body">
+        <form (ngSubmit)="saveAdjustment()" #adjustForm="ngForm">
+          <fieldset [disabled]="adjustSaving()">
+            <app-pharmacy-error-alert [error]="adjustError()"></app-pharmacy-error-alert>
+            <div class="row g-3">
+              <div class="col-md-3">
+                <label class="form-label" for="adj-type">Adjustment</label>
+                <select id="adj-type" class="form-select" name="type" [(ngModel)]="a.type">
+                  <option value="Quantity">Correct quantity</option>
+                  <option value="Status">Change batch status</option>
+                </select>
+              </div>
+              @if (a.type === 'Quantity') {
+                <div class="col-md-3">
+                  <label class="form-label" for="adj-qty">Change ({{ a.batch.baseUnit }}) <span class="text-danger">*</span></label>
+                  <input id="adj-qty" type="number" class="form-control" name="quantity" step="any" required placeholder="e.g. -5 or 10" [(ngModel)]="a.quantity" />
+                  <div class="form-text">Negative removes stock, positive adds it.</div>
+                </div>
+              } @else {
+                <div class="col-md-3">
+                  <label class="form-label" for="adj-status">New status</label>
+                  <select id="adj-status" class="form-select" name="newStatus" [(ngModel)]="a.newStatus">
+                    @for (s of batchStatuses; track s) { <option [value]="s">{{ s }}</option> }
+                  </select>
+                  <div class="form-text">Only Saleable batches can be billed.</div>
+                </div>
+              }
+              <div class="col-md-6">
+                <label class="form-label" for="adj-reason">Reason <span class="text-danger">*</span></label>
+                <input id="adj-reason" class="form-control" name="reason" required maxlength="500" placeholder="e.g. Damaged in storage" [(ngModel)]="a.reason" />
+              </div>
+            </div>
+            <div class="d-flex gap-2 mt-3">
+              <button type="submit" class="btn btn-primary" [disabled]="adjustForm.invalid || adjustSaving()">
+                @if (adjustSaving()) { <span class="spinner-border spinner-border-sm me-1" role="status"></span> }
+                Save adjustment
+              </button>
+              <button type="button" class="btn btn-outline-secondary" (click)="adjusting.set(null)">Cancel</button>
+            </div>
+          </fieldset>
+        </form>
+      </div>
+    </div>
+  }
+
+  <!-- Reusable batch table -->
+  <ng-template #batchTable let-rows let-withMedicine="withMedicine">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead>
+          <tr>
+            @if (withMedicine) { <th scope="col">Medicine</th> }
+            <th scope="col">Batch</th>
+            <th scope="col">Expiry</th>
+            <th scope="col" class="text-end">Available</th>
+            <th scope="col" class="text-end">Quarantined</th>
+            <th scope="col" class="text-end">Purchase rate</th>
+            <th scope="col" class="text-end">MRP</th>
+            <th scope="col" class="text-end">Sale rate</th>
+            <th scope="col">Status</th>
+            <th scope="col" class="text-end">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (b of rows; track b.batchId) {
+            <tr>
+              @if (withMedicine) { <td class="fw-medium">{{ b.medicineName }}</td> }
+              <td>{{ b.batchNumber }}</td>
+              <td [class.text-danger]="b.daysToExpiry < 0">
+                {{ b.expiryDate | date: 'dd MMM yyyy' }}
+                <small class="d-block text-muted">
+                  @if (b.daysToExpiry < 0) { Expired {{ -b.daysToExpiry }} days ago } @else { {{ b.daysToExpiry }} days left }
+                </small>
+              </td>
+              <td class="text-end">{{ b.availableQtyBaseUnits | number: '1.0-3' }} {{ b.baseUnit }}</td>
+              <td class="text-end">{{ b.quarantinedQtyBaseUnits | number: '1.0-3' }}</td>
+              <td class="text-end">₹{{ b.purchaseRate | number: '1.2-4' }}</td>
+              <td class="text-end">₹{{ b.mrp | number: '1.2-4' }}</td>
+              <td class="text-end">₹{{ b.saleRate | number: '1.2-4' }}</td>
+              <td>
+                <span class="badge" [class]="badge(b.batchStatus)">{{ b.batchStatus }}</span>
+                @if (!b.isSellable && b.nonSellableReason && b.nonSellableReason !== b.batchStatus) {
+                  <span class="badge bg-secondary ms-1">{{ b.nonSellableReason }}</span>
+                }
+              </td>
+              <td class="text-end text-nowrap">
+                <button type="button" class="btn btn-sm btn-outline-secondary me-1"
+                  (click)="showLedgerFor({ batchId: b.batchId, label: b.medicineName + ', batch ' + b.batchNumber })">Ledger</button>
+                @if (access.can('Pharmacy.Inventory.Adjust')) {
+                  <button type="button" class="btn btn-sm btn-outline-primary" (click)="adjust(b)">Adjust</button>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </ng-template>
+
+  @switch (tab()) {
+    @case ('stock') {
+      <form class="row g-2 mb-3 align-items-center" (submit)="$event.preventDefault(); stock.load(1)">
+        <div class="col-md-5">
+          <input type="search" class="form-control" placeholder="Search medicines" aria-label="Search stock"
+            [value]="term()" (input)="term.set($any($event.target).value)" />
+        </div>
+        <div class="col-auto">
+          <div class="form-check">
+            <input id="inv-instock" type="checkbox" class="form-check-input" [checked]="inStockOnly()"
+              (change)="inStockOnly.set($any($event.target).checked); stock.load(1)" />
+            <label class="form-check-label" for="inv-instock">In stock only</label>
+          </div>
+        </div>
+        <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
+      </form>
+
+      <div class="card">
+        <app-pharmacy-list-state [list]="stock" empty="No medicines found.">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Medicine</th>
+                  <th scope="col" class="text-end">Saleable</th>
+                  <th scope="col" class="text-end">On hand</th>
+                  <th scope="col" class="text-end">Not saleable</th>
+                  <th scope="col" class="text-end">Reorder level</th>
+                  <th scope="col">Next expiry</th>
+                  <th scope="col" class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of stock.items(); track row.medicineId) {
+                  <tr>
+                    <td>
+                      <span class="fw-medium">{{ row.medicineName }}</span>
+                      @if (row.strength) { <span> {{ row.strength }}</span> }
+                      @if (!row.isActive) { <span class="badge bg-secondary ms-1">Inactive</span> }
+                      @if (row.isLowStock) { <span class="badge bg-warning text-dark ms-1">Low stock</span> }
+                      @if (row.genericName) { <small class="text-muted d-block">{{ row.genericName }}</small> }
+                    </td>
+                    <td class="text-end fw-medium">{{ row.sellableStockBaseUnits | number: '1.0-3' }} {{ row.baseUnit }}</td>
+                    <td class="text-end">{{ row.onHandBaseUnits | number: '1.0-3' }}</td>
+                    <td class="text-end">{{ row.nonSellableBaseUnits | number: '1.0-3' }}</td>
+                    <td class="text-end">{{ row.reorderLevel | number: '1.0-3' }}</td>
+                    <td>{{ row.nextExpiryDate ? (row.nextExpiryDate | date: 'dd MMM yyyy') : '—' }}</td>
+                    <td class="text-end text-nowrap">
+                      <button type="button" class="btn btn-sm btn-outline-secondary me-1"
+                        (click)="showLedgerFor({ medicineId: row.medicineId, label: row.medicineName })">Ledger</button>
+                      <button type="button" class="btn btn-sm btn-outline-primary" (click)="toggleBatches(row)">
+                        {{ expandedId() === row.medicineId ? 'Hide batches' : 'Batches' }}
+                      </button>
+                    </td>
+                  </tr>
+                  @if (expandedId() === row.medicineId) {
+                    <tr>
+                      <td colspan="7" class="bg-light">
+                        <div class="form-check mb-2">
+                          <input id="inv-empty" type="checkbox" class="form-check-input" [checked]="includeEmpty()"
+                            (change)="includeEmpty.set($any($event.target).checked); loadBatches()" />
+                          <label class="form-check-label" for="inv-empty">Include empty batches</label>
+                        </div>
+                        @if (batchesLoading()) {
+                          <div class="text-muted"><div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading batches…</div>
+                        } @else if (batchesError()) {
+                          <div class="text-danger">{{ batchesError() }} <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="loadBatches()">Retry</button></div>
+                        } @else if (batches().length === 0) {
+                          <div class="text-muted">No batches with stock.</div>
+                        } @else {
+                          <ng-container *ngTemplateOutlet="batchTable; context: { $implicit: batches(), withMedicine: false }"></ng-container>
+                        }
+                      </td>
+                    </tr>
+                  }
+                }
+              </tbody>
+            </table>
+          </div>
+        </app-pharmacy-list-state>
+      </div>
+    }
+
+    @case ('low') {
+      <div class="card">
+        <app-pharmacy-list-state [list]="lowStock" empty="No medicine is at or below its reorder level.">
+          <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Medicine</th>
+                  <th scope="col" class="text-end">Saleable</th>
+                  <th scope="col" class="text-end">Reorder level</th>
+                  <th scope="col" class="text-end">On hand</th>
+                  <th scope="col">Next expiry</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of lowStock.items(); track row.medicineId) {
+                  <tr>
+                    <td>
+                      <span class="fw-medium">{{ row.medicineName }}</span>
+                      @if (row.strength) { <span> {{ row.strength }}</span> }
+                    </td>
+                    <td class="text-end fw-medium text-danger">{{ row.sellableStockBaseUnits | number: '1.0-3' }} {{ row.baseUnit }}</td>
+                    <td class="text-end">{{ row.reorderLevel | number: '1.0-3' }}</td>
+                    <td class="text-end">{{ row.onHandBaseUnits | number: '1.0-3' }}</td>
+                    <td>{{ row.nextExpiryDate ? (row.nextExpiryDate | date: 'dd MMM yyyy') : '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </app-pharmacy-list-state>
+      </div>
+    }
+
+    @case ('near') {
+      <form class="row g-2 mb-3 align-items-center" (submit)="$event.preventDefault(); nearExpiry.load(1)">
+        <div class="col-auto"><label class="col-form-label" for="inv-days">Expiring within</label></div>
+        <div class="col-auto">
+          <select id="inv-days" class="form-select" [value]="nearDays()" (change)="nearDays.set(+$any($event.target).value); nearExpiry.load(1)">
+            @for (d of [30, 60, 90, 180]; track d) { <option [value]="d" [selected]="d === nearDays()">{{ d }} days</option> }
+          </select>
+        </div>
+      </form>
+      <div class="card">
+        <app-pharmacy-list-state [list]="nearExpiry" empty="No batch with stock expires in this period.">
+          <ng-container *ngTemplateOutlet="batchTable; context: { $implicit: nearExpiry.items(), withMedicine: true }"></ng-container>
+        </app-pharmacy-list-state>
+      </div>
+    }
+
+    @case ('expired') {
+      <div class="card">
+        <app-pharmacy-list-state [list]="expired" empty="No expired batch holds stock.">
+          <ng-container *ngTemplateOutlet="batchTable; context: { $implicit: expired.items(), withMedicine: true }"></ng-container>
+        </app-pharmacy-list-state>
+      </div>
+    }
+
+    @case ('ledger') {
+      <form class="row g-2 mb-3 align-items-center" (submit)="$event.preventDefault(); ledger.load(1)">
+        <div class="col-md-3">
+          <select class="form-select" aria-label="Movement type" [value]="movementType()" (change)="movementType.set($any($event.target).value); ledger.load(1)">
+            <option value="">All movements</option>
+            @for (t of movementTypes; track t) { <option [value]="t">{{ t }}</option> }
+          </select>
+        </div>
+        <div class="col-md-2"><input type="date" class="form-control" aria-label="From" [value]="ledgerFrom()" (change)="ledgerFrom.set($any($event.target).value)" /></div>
+        <div class="col-md-2"><input type="date" class="form-control" aria-label="To" [value]="ledgerTo()" (change)="ledgerTo.set($any($event.target).value)" /></div>
+        <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
+        @if (ledgerScope(); as scope) {
+          <div class="col-auto">
+            <span class="badge bg-primary fs-6 fw-normal">
+              {{ scope.label }}
+              <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.6rem" aria-label="Show all medicines" (click)="clearLedgerScope()"></button>
+            </span>
+          </div>
+        }
+      </form>
+      <div class="card">
+        <app-pharmacy-list-state [list]="ledger" empty="No stock movements found.">
+          <div class="table-responsive">
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">When</th>
+                  <th scope="col">Medicine</th>
+                  <th scope="col">Batch</th>
+                  <th scope="col">Movement</th>
+                  <th scope="col" class="text-end">Quantity</th>
+                  <th scope="col" class="text-end">Balance</th>
+                  <th scope="col">Reference</th>
+                  <th scope="col">Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (e of ledger.items(); track e.id) {
+                  <tr>
+                    <td class="text-nowrap">{{ e.occurredAt | date: 'dd MMM yyyy, h:mm a' }}</td>
+                    <td>{{ e.medicineName }}</td>
+                    <td>{{ e.batchNumber }}</td>
+                    <td>
+                      {{ e.movementType }}
+                      @if (e.bucket === 'Quarantine') { <span class="badge bg-warning text-dark ms-1">Quarantine</span> }
+                    </td>
+                    <td class="text-end fw-medium" [class.text-danger]="e.quantityBaseUnits < 0" [class.text-success]="e.quantityBaseUnits > 0">
+                      {{ e.quantityBaseUnits > 0 ? '+' : '' }}{{ e.quantityBaseUnits | number: '1.0-3' }}
+                    </td>
+                    <td class="text-end">{{ e.balanceAfterBaseUnits | number: '1.0-3' }}</td>
+                    <td>{{ e.referenceNumber || e.referenceType + ' #' + e.referenceId }}</td>
+                    <td>{{ e.reason || '—' }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </app-pharmacy-list-state>
+      </div>
+    }
+  }
+</div>

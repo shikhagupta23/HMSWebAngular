@@ -1,0 +1,308 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header [title]="bill()?.billNumber || 'Bill'" [showLocation]="false">
+    @if (bill(); as b) {
+      <span class="badge" [class]="badge(b.status)">{{ b.status }}</span>
+      <span class="badge" [class]="badge(b.paymentStatus)">{{ b.paymentStatus }}</span>
+      <button type="button" class="btn btn-primary btn-sm" [disabled]="printing()" (click)="print()"><i class="fa-solid fa-print me-1"></i> Print invoice</button>
+    }
+    <a routerLink="/pharmacy/billing" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i> Back</a>
+  </app-pharmacy-header>
+
+  @if (loading() && !bill()) {
+    <div class="text-center text-muted py-5"><div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading…</div>
+  } @else if (loadError(); as e) {
+    <div class="alert alert-danger">
+      {{ e.message }}
+      @if (e.kind !== 'notFound' && e.kind !== 'forbidden') {
+        <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="load()">Retry</button>
+      }
+    </div>
+  } @else if (bill(); as b) {
+    @if (b.status === 'Cancelled') {
+      <div class="alert alert-danger">
+        Cancelled on {{ b.cancelledAt | date: 'dd MMM yyyy, h:mm a' }}. Reason: {{ b.cancellationReason || '—' }}
+      </div>
+    }
+
+    <div class="row g-3 mb-3">
+      <div class="col-lg-8">
+        <div class="card h-100">
+          <div class="card-body">
+            <div class="row g-2">
+              <div class="col-sm-4"><small class="text-muted d-block">Date</small>{{ b.billDate | date: 'dd MMM yyyy, h:mm a' }}</div>
+              <div class="col-sm-4">
+                <small class="text-muted d-block">Customer</small>{{ b.customerName || 'Walk-in' }}
+                @if (b.customerPhone) { <small class="text-muted"> · {{ b.customerPhone }}</small> }
+              </div>
+              <div class="col-sm-4"><small class="text-muted d-block">Prescription</small>{{ b.prescriptionReference || '—' }}</div>
+              @if (b.notes) { <div class="col-12"><small class="text-muted d-block">Notes</small>{{ b.notes }}</div> }
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-lg-4">
+        <div class="card h-100">
+          <div class="card-body">
+            <div class="d-flex justify-content-between"><span>Sub total</span><span>₹{{ b.subTotal | number: '1.2-2' }}</span></div>
+            <div class="d-flex justify-content-between"><span>Discount</span><span>−₹{{ b.discountTotal | number: '1.2-2' }}</span></div>
+            <div class="d-flex justify-content-between"><span>Tax</span><span>₹{{ b.taxTotal | number: '1.2-2' }}</span></div>
+            @if (b.roundOff !== 0) { <div class="d-flex justify-content-between"><span>Round off</span><span>₹{{ b.roundOff | number: '1.2-2' }}</span></div> }
+            <div class="d-flex justify-content-between fw-semibold fs-5 border-top mt-1 pt-1"><span>Total</span><span>₹{{ b.grandTotal | number: '1.2-2' }}</span></div>
+            <div class="d-flex justify-content-between"><span>Paid</span><span>₹{{ b.paidAmount | number: '1.2-2' }}</span></div>
+            @if (b.refundedAmount > 0) { <div class="d-flex justify-content-between text-danger"><span>Refunded</span><span>₹{{ b.refundedAmount | number: '1.2-2' }}</span></div> }
+            @if (b.balanceAmount > 0) { <div class="d-flex justify-content-between text-warning fw-medium"><span>Balance due</span><span>₹{{ b.balanceAmount | number: '1.2-2' }}</span></div> }
+          </div>
+        </div>
+      </div>
+    </div>
+
+    @if (canCollect() || canRefund() || canCancel()) {
+      <div class="d-flex flex-wrap gap-2 mb-3">
+        @if (canCollect()) { <button type="button" class="btn btn-outline-success" [class.active]="panel() === 'payment'" (click)="open('payment')">Collect payment</button> }
+        @if (canRefund()) { <button type="button" class="btn btn-outline-primary" [class.active]="panel() === 'refund'" (click)="open('refund')">Refund items</button> }
+        @if (canCancel()) { <button type="button" class="btn btn-outline-danger" [class.active]="panel() === 'cancel'" (click)="open('cancel')">Cancel bill</button> }
+      </div>
+    }
+
+    @switch (panel()) {
+      @case ('payment') {
+        @let p = payment();
+        <div class="card mb-3 border-success">
+          <div class="card-header">Collect payment</div>
+          <div class="card-body">
+            <form (ngSubmit)="savePayment()" #paymentForm="ngForm">
+              <fieldset [disabled]="busy()">
+                <app-pharmacy-error-alert [error]="error()"></app-pharmacy-error-alert>
+                <div class="row g-3">
+                  <div class="col-md-3">
+                    <label class="form-label" for="pay-mode">Mode</label>
+                    <select id="pay-mode" class="form-select" name="paymentMode" [(ngModel)]="p.paymentMode">
+                      @for (m of paymentModes; track m) { <option [value]="m">{{ m }}</option> }
+                    </select>
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label" for="pay-amount">Amount <span class="text-danger">*</span></label>
+                    <input id="pay-amount" type="number" class="form-control" name="amount" required min="0.01" [max]="b.balanceAmount" step="0.01" [(ngModel)]="p.amount" />
+                  </div>
+                  <div class="col-md-6">
+                    <label class="form-label" for="pay-ref">Reference</label>
+                    <input id="pay-ref" class="form-control" name="reference" maxlength="100" [(ngModel)]="p.reference" />
+                  </div>
+                </div>
+                <div class="d-flex gap-2 mt-3">
+                  <button type="submit" class="btn btn-success" [disabled]="paymentForm.invalid || busy()">Record payment</button>
+                  <button type="button" class="btn btn-outline-secondary" (click)="panel.set(null)">Close</button>
+                </div>
+              </fieldset>
+            </form>
+          </div>
+        </div>
+      }
+
+      @case ('cancel') {
+        @let c = cancellation();
+        <div class="card mb-3 border-danger">
+          <div class="card-header">Cancel bill</div>
+          <div class="card-body">
+            <form (ngSubmit)="saveCancellation()" #cancelForm="ngForm">
+              <fieldset [disabled]="busy()">
+                <app-pharmacy-error-alert [error]="error()"></app-pharmacy-error-alert>
+                <div class="row g-3">
+                  <div class="col-md-7">
+                    <label class="form-label" for="can-reason">Reason <span class="text-danger">*</span></label>
+                    <input id="can-reason" class="form-control" name="reason" required maxlength="500" [(ngModel)]="c.reason" />
+                  </div>
+                  <div class="col-md-5">
+                    <label class="form-label" for="can-stock">What happens to the medicines?</label>
+                    <select id="can-stock" class="form-select" name="stockDisposition" [(ngModel)]="c.stockDisposition">
+                      @for (d of dispositions; track d[0]) { <option [value]="d[0]">{{ d[1] }}</option> }
+                    </select>
+                  </div>
+                </div>
+                <div class="d-flex gap-2 mt-3">
+                  <button type="submit" class="btn btn-danger" [disabled]="cancelForm.invalid || busy()">Cancel bill</button>
+                  <button type="button" class="btn btn-outline-secondary" (click)="panel.set(null)">Close</button>
+                </div>
+              </fieldset>
+            </form>
+          </div>
+        </div>
+      }
+
+      @case ('refund') {
+        @let r = refund();
+        <div class="card mb-3 border-primary">
+          <div class="card-header d-flex justify-content-between align-items-center">
+            <span>Refund items</span>
+            <button type="button" class="btn btn-sm btn-outline-primary" [disabled]="busy()" (click)="refundAll()">Refund everything</button>
+          </div>
+          <div class="card-body">
+            <form (ngSubmit)="saveRefund()" #refundForm="ngForm">
+              <fieldset [disabled]="busy()">
+                <app-pharmacy-error-alert [error]="error()"></app-pharmacy-error-alert>
+                <div class="table-responsive mb-3">
+                  <table class="table table-sm align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th scope="col">Medicine</th>
+                        <th scope="col" class="text-end">Refundable</th>
+                        <th scope="col" style="width: 8rem">Refund qty</th>
+                        <th scope="col" style="min-width: 14rem">Returned stock</th>
+                        <th scope="col">Remarks</th>
+                        <th scope="col" class="text-end">Amount</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (line of r.lines; track line.item.id; let i = $index) {
+                        <tr>
+                          <td>
+                            {{ line.item.medicineName }}
+                            <small class="text-muted d-block">Batch {{ line.item.batchNumber }} · exp {{ line.item.expiryDate | date: 'MMM yyyy' }}</small>
+                          </td>
+                          <td class="text-end">{{ line.item.refundableQtyBaseUnits | number: '1.0-3' }}</td>
+                          <td><input type="number" class="form-control form-control-sm" [name]="'rq' + i" min="0" [max]="line.item.refundableQtyBaseUnits" step="any" aria-label="Quantity to refund" [(ngModel)]="line.quantity" /></td>
+                          <td>
+                            <select class="form-select form-select-sm" [name]="'rd' + i" aria-label="What happens to the returned stock" [(ngModel)]="line.disposition">
+                              @for (d of dispositions; track d[0]) { <option [value]="d[0]">{{ d[1] }}</option> }
+                            </select>
+                          </td>
+                          <td><input class="form-control form-control-sm" [name]="'rr' + i" maxlength="300" aria-label="Remarks" [(ngModel)]="line.remarks" /></td>
+                          <td class="text-end">₹{{ refundAmount(line) | number: '1.2-2' }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+                <div class="row g-3">
+                  <div class="col-md-5">
+                    <label class="form-label" for="ref-reason">Reason <span class="text-danger">*</span></label>
+                    <input id="ref-reason" class="form-control" name="reason" required maxlength="500" [(ngModel)]="r.reason" />
+                  </div>
+                  <div class="col-md-3">
+                    <label class="form-label" for="ref-mode">Refund by</label>
+                    <select id="ref-mode" class="form-select" name="refundMode" [(ngModel)]="r.refundMode">
+                      @for (m of paymentModes; track m) { <option [value]="m">{{ m }}</option> }
+                    </select>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-label" for="ref-ref">Reference</label>
+                    <input id="ref-ref" class="form-control" name="refundReference" maxlength="100" [(ngModel)]="r.refundReference" />
+                  </div>
+                </div>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+                  <button type="submit" class="btn btn-primary" [disabled]="refundForm.invalid || busy()">Refund about ₹{{ refundTotal() | number: '1.2-2' }}</button>
+                  <button type="button" class="btn btn-outline-secondary" (click)="panel.set(null)">Close</button>
+                  <small class="text-muted">The exact amount is calculated by the server.</small>
+                </div>
+              </fieldset>
+            </form>
+          </div>
+        </div>
+      }
+    }
+
+    <div class="card mb-3">
+      <div class="card-header">Items</div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">#</th>
+              <th scope="col">Medicine</th>
+              <th scope="col">Batch</th>
+              <th scope="col">Expiry</th>
+              <th scope="col" class="text-end">Qty</th>
+              <th scope="col" class="text-end">Rate</th>
+              <th scope="col" class="text-end">Discount</th>
+              <th scope="col" class="text-end">Tax</th>
+              <th scope="col" class="text-end">Amount</th>
+              <th scope="col" class="text-end">Refunded</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of b.items ?? []; track item.id) {
+              <tr>
+                <td>{{ item.lineNumber }}</td>
+                <td>{{ item.medicineName }}</td>
+                <td>{{ item.batchNumber }}</td>
+                <td>{{ item.expiryDate | date: 'MMM yyyy' }}</td>
+                <td class="text-end">{{ item.quantity | number: '1.0-3' }} {{ item.unitName }}</td>
+                <td class="text-end">₹{{ item.ratePerBaseUnit * item.baseUnitsPerUnit | number: '1.2-2' }}</td>
+                <td class="text-end">{{ item.discountAmount > 0 ? '₹' + (item.discountAmount | number: '1.2-2') : '—' }}</td>
+                <td class="text-end">₹{{ item.taxAmount | number: '1.2-2' }} <small class="text-muted">({{ item.taxPercent | number: '1.0-2' }}%)</small></td>
+                <td class="text-end fw-medium">₹{{ item.lineTotal | number: '1.2-2' }}</td>
+                <td class="text-end">{{ item.refundedQtyBaseUnits > 0 ? (item.refundedQtyBaseUnits | number: '1.0-3') : '—' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="row g-3">
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-header">Payments</div>
+          @if ((b.payments ?? []).length === 0) {
+            <div class="card-body text-muted">No payment recorded.</div>
+          } @else {
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0">
+                <thead><tr><th scope="col">When</th><th scope="col">Mode</th><th scope="col">Reference</th><th scope="col">Status</th><th scope="col" class="text-end">Amount</th></tr></thead>
+                <tbody>
+                  @for (p of b.payments ?? []; track p.id) {
+                    <tr>
+                      <td class="text-nowrap">{{ p.receivedAt | date: 'dd MMM yyyy, h:mm a' }}</td>
+                      <td>{{ p.paymentMode }}</td>
+                      <td>{{ p.reference || '—' }}</td>
+                      <td><span class="badge" [class]="badge(p.status)">{{ p.status }}</span></td>
+                      <td class="text-end">₹{{ p.amount | number: '1.2-2' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+      <div class="col-lg-6">
+        <div class="card h-100">
+          <div class="card-header">Refunds</div>
+          @if (refunds().length === 0) {
+            <div class="card-body text-muted">{{ b.refundedAmount > 0 ? 'Refunded ₹' + (b.refundedAmount | number: '1.2-2') + '.' : 'No refund on this bill.' }}</div>
+          } @else {
+            <div class="table-responsive">
+              <table class="table table-sm align-middle mb-0">
+                <thead><tr><th scope="col">Refund</th><th scope="col">When</th><th scope="col">Mode</th><th scope="col" class="text-end">Amount</th><th scope="col"></th></tr></thead>
+                <tbody>
+                  @for (r of refunds(); track r.id) {
+                    <tr>
+                      <td>{{ r.refundNumber }}<small class="text-muted d-block">{{ r.reason }}</small></td>
+                      <td class="text-nowrap">{{ r.createdAt | date: 'dd MMM yyyy, h:mm a' }}</td>
+                      <td>{{ r.refundMode }}</td>
+                      <td class="text-end">₹{{ r.totalAmount | number: '1.2-2' }}</td>
+                      <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" (click)="toggleRefund(r)">{{ openRefund()?.id === r.id ? 'Hide' : 'Items' }}</button></td>
+                    </tr>
+                    @if (openRefund(); as details) {
+                      @if (details.id === r.id) {
+                        <tr>
+                          <td colspan="5" class="bg-light">
+                            @for (item of details.items ?? []; track item.id) {
+                              <div class="small">
+                                {{ item.medicineName }} · batch {{ item.batchNumber }} · {{ item.quantityBaseUnits | number: '1.0-3' }} · ₹{{ item.amount | number: '1.2-2' }} · {{ dispositionLabels[item.stockDisposition] }}
+                              </div>
+                            }
+                          </td>
+                        </tr>
+                      }
+                    }
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+  }
+</div>

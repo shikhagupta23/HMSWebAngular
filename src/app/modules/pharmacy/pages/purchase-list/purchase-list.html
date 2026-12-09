@@ -1,0 +1,70 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Purchases" subtitle="Supplier invoices. Stock is added when a purchase is received.">
+    @if (ctx.locationId()) {
+      <a routerLink="/pharmacy/purchases/new" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i> New purchase</a>
+    }
+  </app-pharmacy-header>
+
+  <form class="row g-2 mb-3" (submit)="$event.preventDefault(); search()">
+    <div class="col-md-3">
+      <input type="search" class="form-control" placeholder="Purchase or invoice number" aria-label="Search purchases"
+        [value]="term()" (input)="term.set($any($event.target).value)" />
+    </div>
+    <div class="col-md-2">
+      <select class="form-select" aria-label="Supplier" [value]="supplierId()" (change)="supplierId.set($any($event.target).value); search()">
+        <option value="">All suppliers</option>
+        @for (s of suppliers(); track s.id) { <option [value]="s.id">{{ s.name }}</option> }
+      </select>
+    </div>
+    <div class="col-md-2">
+      <select class="form-select" aria-label="Status" [value]="status()" (change)="status.set($any($event.target).value); search()">
+        <option value="">All statuses</option>
+        <option value="Draft">Draft</option>
+        <option value="Received">Received</option>
+        <option value="Cancelled">Cancelled</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <input type="date" class="form-control" aria-label="Invoice date from" [value]="from()" (change)="from.set($any($event.target).value)" />
+    </div>
+    <div class="col-md-2">
+      <input type="date" class="form-control" aria-label="Invoice date to" [value]="to()" (change)="to.set($any($event.target).value)" />
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
+  </form>
+
+  <div class="card">
+    <app-pharmacy-list-state [list]="list" empty="No purchases found.">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Purchase</th>
+              <th scope="col">Supplier</th>
+              <th scope="col">Supplier invoice</th>
+              <th scope="col">Invoice date</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-end">Total</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of list.items(); track p.id) {
+              <tr>
+                <td class="fw-medium">{{ p.purchaseNumber }}</td>
+                <td>{{ p.supplierName }}</td>
+                <td>{{ p.supplierInvoiceNumber || '—' }}</td>
+                <td>{{ p.invoiceDate | date: 'dd MMM yyyy' }}</td>
+                <td><span class="badge" [class]="badge(p.status)">{{ p.status }}</span></td>
+                <td class="text-end">₹{{ p.grandTotal | number: '1.2-2' }}</td>
+                <td class="text-end">
+                  <a [routerLink]="['/pharmacy/purchases', p.id]" class="btn btn-sm btn-outline-primary">{{ p.status === 'Draft' ? 'Open' : 'View' }}</a>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-pharmacy-list-state>
+  </div>
+</div>

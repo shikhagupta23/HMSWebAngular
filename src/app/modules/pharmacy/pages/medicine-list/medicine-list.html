@@ -1,0 +1,71 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Medicines" subtitle="The medicines your pharmacy buys and sells." [showLocation]="false">
+    @if (access.can('Pharmacy.Medicines.Manage')) {
+      <a routerLink="/pharmacy/medicines/new" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i> Add medicine</a>
+    }
+  </app-pharmacy-header>
+
+  <form class="row g-2 mb-3" (submit)="$event.preventDefault(); search()">
+    <div class="col-md-5">
+      <input type="search" class="form-control" placeholder="Name, generic name, brand, SKU or barcode" aria-label="Search medicines"
+        [value]="term()" (input)="term.set($any($event.target).value)" />
+    </div>
+    <div class="col-md-3">
+      <select class="form-select" aria-label="Status" [value]="status()" (change)="status.set($any($event.target).value); search()">
+        <option value="true">Active</option>
+        <option value="false">Inactive</option>
+        <option value="">All</option>
+      </select>
+    </div>
+    <div class="col-auto">
+      <button type="submit" class="btn btn-outline-primary">Search</button>
+    </div>
+  </form>
+
+  <div class="card">
+    <app-pharmacy-list-state [list]="list" empty="No medicines found.">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Medicine</th>
+              <th scope="col">Form</th>
+              <th scope="col">Base unit</th>
+              <th scope="col" class="text-end">Tax %</th>
+              <th scope="col" class="text-end">Reorder level</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (m of list.items(); track m.id) {
+              <tr>
+                <td>
+                  <span class="fw-medium">{{ m.name }}</span>
+                  @if (m.strength) { <span> {{ m.strength }}</span> }
+                  @if (m.requiresPrescription) { <span class="badge bg-info text-dark ms-1">Rx</span> }
+                  @if (m.isControlled) { <span class="badge bg-dark ms-1">Controlled</span> }
+                  @if (m.genericName) { <small class="text-muted d-block">{{ m.genericName }}</small> }
+                </td>
+                <td>{{ m.dosageForm || '—' }}</td>
+                <td>{{ m.baseUnit }}</td>
+                <td class="text-end">{{ m.taxPercent | number: '1.0-2' }}</td>
+                <td class="text-end">{{ m.reorderLevel | number: '1.0-3' }}</td>
+                <td><span class="badge" [class]="m.isActive ? 'bg-success' : 'bg-secondary'">{{ m.isActive ? 'Active' : 'Inactive' }}</span></td>
+                <td class="text-end text-nowrap">
+                  @if (access.can('Pharmacy.Medicines.Manage')) {
+                    <a [routerLink]="['/pharmacy/medicines', m.id]" class="btn btn-sm btn-outline-primary me-1">Edit</a>
+                    <button type="button" class="btn btn-sm" [class]="m.isActive ? 'btn-outline-danger' : 'btn-outline-success'"
+                      [disabled]="busyId() !== null" (click)="toggle(m)">{{ m.isActive ? 'Deactivate' : 'Activate' }}</button>
+                  } @else {
+                    <a [routerLink]="['/pharmacy/medicines', m.id]" class="btn btn-sm btn-outline-secondary">View</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-pharmacy-list-state>
+  </div>
+</div>

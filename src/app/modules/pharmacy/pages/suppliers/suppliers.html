@@ -1,0 +1,125 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Suppliers" subtitle="The vendors you buy medicines from." [showLocation]="false">
+    <button type="button" class="btn btn-primary btn-sm" (click)="add()"><i class="fa-solid fa-plus me-1"></i> Add supplier</button>
+  </app-pharmacy-header>
+
+  @if (editingId() !== null) {
+    @let f = form();
+    <div class="card mb-3 border-primary">
+      <div class="card-header">{{ editingId() === 0 ? 'New supplier' : 'Edit supplier' }}</div>
+      <div class="card-body">
+        <form (ngSubmit)="save()" #ngForm="ngForm">
+          <fieldset [disabled]="saving()">
+            <app-pharmacy-error-alert [error]="saveError()"></app-pharmacy-error-alert>
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label" for="sup-name">Name <span class="text-danger">*</span></label>
+                <input id="sup-name" class="form-control" name="name" required maxlength="200" [(ngModel)]="f.name" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="sup-contact">Contact person</label>
+                <input id="sup-contact" class="form-control" name="contactPerson" maxlength="150" [(ngModel)]="f.contactPerson" />
+              </div>
+              <div class="col-md-3">
+                <label class="form-label" for="sup-phone">Phone</label>
+                <input id="sup-phone" class="form-control" name="phone" maxlength="30" [(ngModel)]="f.phone" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="sup-email">Email</label>
+                <input id="sup-email" type="email" class="form-control" name="email" maxlength="200" [(ngModel)]="f.email" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="sup-tax">GSTIN / tax number</label>
+                <input id="sup-tax" class="form-control" name="taxNumber" maxlength="50" [(ngModel)]="f.taxNumber" />
+              </div>
+              <div class="col-md-4">
+                <label class="form-label" for="sup-dl">Drug licence number</label>
+                <input id="sup-dl" class="form-control" name="drugLicenseNumber" maxlength="100" [(ngModel)]="f.drugLicenseNumber" />
+              </div>
+              <div class="col-md-6">
+                <label class="form-label" for="sup-address">Address</label>
+                <input id="sup-address" class="form-control" name="addressLine" maxlength="300" [(ngModel)]="f.addressLine" />
+              </div>
+              <div class="col-md-2">
+                <label class="form-label" for="sup-city">City</label>
+                <input id="sup-city" class="form-control" name="city" maxlength="100" [(ngModel)]="f.city" />
+              </div>
+              <div class="col-md-2">
+                <label class="form-label" for="sup-state">State</label>
+                <input id="sup-state" class="form-control" name="state" maxlength="100" [(ngModel)]="f.state" />
+              </div>
+              <div class="col-md-2">
+                <label class="form-label" for="sup-pin">PIN code</label>
+                <input id="sup-pin" class="form-control" name="postalCode" maxlength="20" [(ngModel)]="f.postalCode" />
+              </div>
+              <div class="col-12">
+                <div class="form-check">
+                  <input id="sup-active" type="checkbox" class="form-check-input" name="isActive" [(ngModel)]="f.isActive" />
+                  <label class="form-check-label" for="sup-active">Active</label>
+                </div>
+              </div>
+            </div>
+            <div class="d-flex gap-2 mt-3">
+              <button type="submit" class="btn btn-primary" [disabled]="ngForm.invalid || saving()">
+                @if (saving()) { <span class="spinner-border spinner-border-sm me-1" role="status"></span> }
+                Save
+              </button>
+              <button type="button" class="btn btn-outline-secondary" (click)="close()">Cancel</button>
+            </div>
+          </fieldset>
+        </form>
+      </div>
+    </div>
+  }
+
+  <form class="row g-2 mb-3" (submit)="$event.preventDefault(); search()">
+    <div class="col-md-5">
+      <input type="search" class="form-control" placeholder="Search suppliers" aria-label="Search suppliers"
+        [value]="term()" (input)="term.set($any($event.target).value)" />
+    </div>
+    <div class="col-md-3">
+      <select class="form-select" aria-label="Status" [value]="status()" (change)="status.set($any($event.target).value); search()">
+        <option value="true">Active</option>
+        <option value="false">Inactive</option>
+        <option value="">All</option>
+      </select>
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
+  </form>
+
+  <div class="card">
+    <app-pharmacy-list-state [list]="list" empty="No suppliers found.">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Supplier</th>
+              <th scope="col">Contact</th>
+              <th scope="col">GSTIN</th>
+              <th scope="col">Drug licence</th>
+              <th scope="col">City</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of list.items(); track s.id) {
+              <tr>
+                <td class="fw-medium">{{ s.name }}</td>
+                <td>
+                  {{ s.contactPerson || '—' }}
+                  @if (s.phone) { <small class="text-muted d-block">{{ s.phone }}</small> }
+                </td>
+                <td>{{ s.taxNumber || '—' }}</td>
+                <td>{{ s.drugLicenseNumber || '—' }}</td>
+                <td>{{ s.city || '—' }}</td>
+                <td><span class="badge" [class]="s.isActive ? 'bg-success' : 'bg-secondary'">{{ s.isActive ? 'Active' : 'Inactive' }}</span></td>
+                <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" (click)="edit(s)">Edit</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-pharmacy-list-state>
+  </div>
+</div>
