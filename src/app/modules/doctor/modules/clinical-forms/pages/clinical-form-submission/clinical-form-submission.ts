@@ -2,10 +2,11 @@ import { Component, DestroyRef, ElementRef, Injector, OnDestroy, OnInit, afterNe
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute } from '@angular/router';
-import { Observable } from 'rxjs';
-import { tap } from 'rxjs/operators';
+import { Observable, forkJoin, of } from 'rxjs';
+import { catchError, tap } from 'rxjs/operators';
 import { ToastService } from '../../../../../../shared/services/toast-service';
 import { ClinicalFormsApiService } from '../../services/clinical-forms-api-service';
+import { ClinicalFormPackageService } from '../../services/clinical-form-package.service';
 import { ClinicalFormsError, toClinicalFormsError } from '../../services/clinical-forms-error';
 import {
   ClinicalFormsAppointment,
@@ -25,6 +26,7 @@ import {
   ClinicalFormConsentRecord,
   ClinicalFormConsentStatus,
   ClinicalFormConsents,
+  ClinicalFormPackageTier,
   ClinicalFormRevisionDetail,
   ClinicalFormRevisionSummary,
   ClinicalFormSubmissionDetail,
@@ -33,6 +35,7 @@ import {
   ConsentSignerType,
   PatientFormContext,
   DownloadedFile,
+  SubmissionPackageSelection,
   SubmissionStatus,
   UPLOADABLE_ATTACHMENT_TYPES,
 } from '../../models/clinical-forms.models';
@@ -69,6 +72,7 @@ export const REVISION_CHANGE_TYPES: Partial<Record<number, string>> = { 1: 'Subm
 })
 export class ClinicalFormSubmission implements OnInit, OnDestroy {
   private readonly api = inject(ClinicalFormsApiService);
+  private readonly packageService = inject(ClinicalFormPackageService, { optional: true });
   private readonly context = inject(ClinicalFormsContextService);
   private readonly route = inject(ActivatedRoute);
   private readonly toast = inject(ToastService);
@@ -130,6 +134,10 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
   readonly fileLoading = signal<string | null>(null);
   readonly fileError = signal<{ message: string; retry: () => void } | null>(null);
 
+  readonly formPackages = signal<ClinicalFormPackageTier[]>([]);
+  readonly selectedPackage = signal<SubmissionPackageSelection | null>(null);
+  readonly packageBusy = signal(false);
+
   amendReason = '';
   voidReason = '';
   private model: ClinicalFormModel | null = null;
@@ -154,6 +162,12 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
     if (status === SubmissionStatus.Voided) return true;
     if (status === SubmissionStatus.Draft) return !this.canSaveDraft() && !this.canSubmit();
     return !this.amending();
+  });
+  /** Optional package selection remains available both in Draft and after Submit (unless Voided, blocked, or view-only). */
+  readonly canSelectPackage = computed(() => {
+    if (this.blocked()) return false;
+    if (this.status() === SubmissionStatus.Voided) return false;
+    return this.permissions().has('FillPatientForms') || this.permissions().has('ClinicalEdit');
   });
   readonly sectionAccess = computed(() => this.submission()?.sections ?? []);
   /** Server rules: drafts → users who fill forms; submitted/amended → clinicians; voided → nobody. */
@@ -223,6 +237,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
         this.loadAppointment(submission);
         this.loadConsents();
         this.loadAttachments();
+        this.loadFormPackages(submission);
         if (submission.status !== SubmissionStatus.Draft) this.loadRevisions();
       },
       error: (error) => {
@@ -274,6 +289,80 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
       next: (consents) => this.setConsents(consents),
       error: () => this.consents.set(null),
     });
+  }
+
+  private loadFormPackages(submission: ClinicalFormSubmissionDetail): void {
+    if (!this.packageService) return;
+    forkJoin({
+      overview: this.packageService.getMyHospitalFormPackages().pipe(catchError(() => of(null))),
+      selection: this.packageService.getSubmissionPackage(submission.id).pipe(catchError(() => of(null))),
+    }).subscribe(({ overview, selection }) => {
+      const cfg = (overview?.configs ?? []).find((c) => c.templateId === submission.templateId);
+      const active = (cfg?.effectivePackages ?? []).filter((p) => p.isActive);
+      this.formPackages.set(active);
+      this.selectedPackage.set(selection ?? null);
+    });
+  }
+
+  selectSubmissionPackage(tier: ClinicalFormPackageTier | null): void {
+    const s = this.submission();
+    if (!this.packageService || !s || !this.canSelectPackage() || this.packageBusy()) return;
+
+    this.packageBusy.set(true);
+    this.packageService.setSubmissionPackage(s.id, s.templateId, tier).subscribe({
+      next: (saved) => {
+        this.selectedPackage.set(tier ? saved : null);
+        this.packageBusy.set(false);
+        this.toast.success(tier ? `Selected ${tier.name} package (₹${tier.price}).` : 'Package selection cleared.');
+      },
+      error: (err) => {
+        this.packageBusy.set(false);
+        this.toast.error(toClinicalFormsError(err).message);
+      },
+    });
+  }
+
+  hasApplicableFormTreatments(): boolean {
+    const sel = this.selectedPackage();
+    return !!sel?.treatments?.some((t) => !!t.sectionKey && !!t.fieldKey && !!t.optionValue);
+  }
+
+  applyPackageTreatmentsToForm(): void {
+    const sel = this.selectedPackage();
+    const model = this.model;
+    if (!sel || !model || this.readOnly()) return;
+
+    let applied = 0;
+    for (const tr of sel.treatments) {
+      if (!tr.sectionKey || !tr.fieldKey || !tr.optionValue) continue;
+      const ctrl = model.form.get(tr.sectionKey)?.get(tr.fieldKey);
+      if (!ctrl || ctrl.disabled) continue;
+
+      const section = model.sections.find((s) => s.key === tr.sectionKey);
+      const field = section?.fields.find((f) => f.key === tr.fieldKey);
+      if (!field) continue;
+
+      if (field.type === 'checkboxGroup') {
+        const current = Array.isArray(ctrl.value) ? [...ctrl.value] : [];
+        if (!current.includes(tr.optionValue)) {
+          ctrl.setValue([...current, tr.optionValue]);
+          ctrl.markAsDirty();
+          applied++;
+        }
+      } else if (field.type === 'select' || field.type === 'radio') {
+        if (ctrl.value !== tr.optionValue) {
+          ctrl.setValue(tr.optionValue);
+          ctrl.markAsDirty();
+          applied++;
+        }
+      }
+    }
+
+    if (applied > 0) {
+      this.toast.success(`Applied ${applied} treatment option(s) from ${sel.packageName} package to form.`);
+    } else {
+      this.toast.info('Form already includes the selected package treatments (or section is read-only).');
+    }
   }
 
   loadRevisions(): void {

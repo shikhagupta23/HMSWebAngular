@@ -11,6 +11,7 @@ export type ClinicalFormPermission =
   | 'ClinicalEdit'
   | 'ManageHospitalTemplates'
   | 'ManageGlobalTemplates'
+  | 'ManageFormPackages'
   | 'VoidSubmission';
 
 /** Server-verified capabilities of the current user (GET ClinicalFormAccessAPI/getAccess). */
@@ -469,4 +470,75 @@ export interface HospitalFormOverlay {
   /** Keyed by "sectionKey.fieldKey" (top-level fields only). */
   fields?: Record<string, { label?: string | null; hidden?: boolean | null; required?: boolean | null; hiddenOptions?: string[] | null }>;
   consents?: { consentType: string; consentVersion: string; text: string }[];
+}
+
+// ------------------------------------------------------------------ form packages (per-form Silver/Golden/Diamond tiers)
+
+/** One treatment / service option included inside a clinical form package. */
+export interface FormPackageTreatment {
+  /** Stable identifier: "sectionKey.fieldKey:optionValue" for form options, or "custom:<slug>" for custom items. */
+  key: string;
+  label: string;
+  sectionKey?: string;
+  sectionTitle?: string;
+  fieldKey?: string;
+  fieldLabel?: string;
+  optionValue?: string;
+  isCustom?: boolean;
+}
+
+/** One tier package (e.g. Silver, Golden, Diamond) configured for a single clinical form. */
+export interface ClinicalFormPackageTier {
+  id: string;
+  name: string;
+  price: number;
+  description?: string | null;
+  isActive: boolean;
+  treatments: FormPackageTreatment[];
+}
+
+/** SuperAdmin-level default packages configured for one clinical form template. */
+export interface ClinicalFormPackageConfig {
+  templateId: string;
+  packages: ClinicalFormPackageTier[];
+  updatedAt?: string | null;
+}
+
+/** SuperAdmin permission granting a hospital Admin right to manage packages/prices/treatments per form. */
+export interface HospitalFormPackagePermission {
+  hospitalId: string;
+  hospitalName?: string;
+  allowAdminPackageChange: boolean;
+  updatedAt?: string | null;
+}
+
+/** Effective package configuration for one clinical form inside the logged-in hospital. */
+export interface HospitalFormPackageConfigView {
+  templateId: string;
+  allowAdminPackageChange: boolean;
+  /** Default packages set by SuperAdmin. */
+  defaultPackages: ClinicalFormPackageTier[];
+  /** Hospital-specific override packages set by Admin (null means inherit default). */
+  hospitalPackages: ClinicalFormPackageTier[] | null;
+  /** Effective packages active for this hospital (hospital override if set, else default). */
+  effectivePackages: ClinicalFormPackageTier[];
+  isOverridden: boolean;
+  updatedAt?: string | null;
+}
+
+/** Overview for all clinical forms in the logged-in hospital. */
+export interface MyHospitalFormPackagesOverview {
+  allowAdminPackageChange: boolean;
+  configs: HospitalFormPackageConfigView[];
+}
+
+/** Package selected on an individual patient clinical form submission. */
+export interface SubmissionPackageSelection {
+  submissionId: string;
+  templateId: string;
+  packageId: string | null;
+  packageName: string | null;
+  price: number | null;
+  treatments: FormPackageTreatment[];
+  selectedAt?: string | null;
 }

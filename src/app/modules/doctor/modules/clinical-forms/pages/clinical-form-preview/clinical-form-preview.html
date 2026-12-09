@@ -37,6 +37,12 @@
       }
     }
 
+    <app-clinical-form-package-selector
+      [packages]="packages()"
+      [selectedPackageId]="selectedPackageId()"
+      (selectPackage)="onSelectPackage($event)"
+    ></app-clinical-form-package-selector>
+
     <app-clinical-form-renderer [definition]="f.definition" [sectionAccess]="f.sections" (modelReady)="onModelReady($event)" />
   }
 </div>

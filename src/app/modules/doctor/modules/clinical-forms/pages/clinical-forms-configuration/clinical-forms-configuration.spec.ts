@@ -5,6 +5,8 @@ import { Subject, of, throwError } from 'rxjs';
 import { ClinicalFormsModule } from '../../clinical-forms-module';
 import { ClinicalFormsConfiguration } from './clinical-forms-configuration';
 import { ClinicalFormsApiService } from '../../services/clinical-forms-api-service';
+import { ClinicalFormPackageService } from '../../services/clinical-form-package.service';
+import { ClinicalFormsAccessService } from '../../services/clinical-forms-access-service';
 import { ClinicalFormsError } from '../../services/clinical-forms-error';
 import { ToastService } from '../../../../../../shared/services/toast-service';
 import { testDefinition } from '../../testing/test-definition';
@@ -13,12 +15,14 @@ import {
   HospitalAvailableClinicalForm,
   HospitalClinicalFormPreview,
   HospitalClinicalFormState,
+  MyHospitalFormPackagesOverview,
   TemplateVersionStatus,
 } from '../../models/clinical-forms.models';
 
 describe('ClinicalFormsConfiguration (Hospital Admin dashboard)', () => {
   let fixture: ComponentFixture<ClinicalFormsConfiguration>;
   let api: jasmine.SpyObj<ClinicalFormsApiService>;
+  let pkgService: jasmine.SpyObj<ClinicalFormPackageService>;
   let toast: jasmine.SpyObj<ToastService>;
 
   const version = (n: number) => ({
@@ -38,17 +42,52 @@ describe('ClinicalFormsConfiguration (Hospital Admin dashboard)', () => {
   };
   const enabledDental: EnabledClinicalForm = { templateId: 't-1', formKey: 'dental-intake', formName: 'Dental Patient Intake', specialty: 'dental', templateVersionId: 'v-1', versionNumber: 1 };
 
-  async function render(available: HospitalAvailableClinicalForm[] | 'pending' | ClinicalFormsError = [dental(), physio], enabled: EnabledClinicalForm[] = [enabledDental]) {
+  async function render(
+    available: HospitalAvailableClinicalForm[] | 'pending' | ClinicalFormsError = [dental(), physio],
+    enabled: EnabledClinicalForm[] = [enabledDental],
+    hospitalPkgState: MyHospitalFormPackagesOverview = {
+      allowAdminPackageChange: false,
+      configs: [
+        {
+          templateId: 't-1',
+          allowAdminPackageChange: false,
+          defaultPackages: [
+            { id: 'silver', name: 'Silver', price: 2000, isActive: true, treatments: [] },
+            { id: 'golden', name: 'Golden', price: 5000, isActive: true, treatments: [] },
+          ],
+          hospitalPackages: null,
+          effectivePackages: [
+            { id: 'silver', name: 'Silver', price: 2000, isActive: true, treatments: [] },
+            { id: 'golden', name: 'Golden', price: 5000, isActive: true, treatments: [] },
+          ],
+          isOverridden: false,
+        },
+      ],
+    },
+  ) {
     api = jasmine.createSpyObj<ClinicalFormsApiService>('ClinicalFormsApiService', ['getAvailableForms', 'getEnabledForms', 'enableForm', 'disableForm', 'previewConfiguration']);
     if (available === 'pending') api.getAvailableForms.and.returnValue(new Subject<HospitalAvailableClinicalForm[]>());
     else if (available instanceof ClinicalFormsError) api.getAvailableForms.and.returnValue(throwError(() => available));
     else api.getAvailableForms.and.returnValue(of(available));
     api.getEnabledForms.and.returnValue(of(enabled));
+
+    pkgService = jasmine.createSpyObj<ClinicalFormPackageService>('ClinicalFormPackageService', [
+      'getMyHospitalFormPackages',
+    ]);
+    pkgService.getMyHospitalFormPackages.and.returnValue(of(hospitalPkgState));
+
     toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning', 'info']);
 
     await TestBed.configureTestingModule({
       imports: [ClinicalFormsModule],
-      providers: [provideZonelessChangeDetection(), provideRouter([]), { provide: ClinicalFormsApiService, useValue: api }, { provide: ToastService, useValue: toast }],
+      providers: [
+        provideZonelessChangeDetection(),
+        provideRouter([]),
+        { provide: ClinicalFormsApiService, useValue: api },
+        { provide: ClinicalFormPackageService, useValue: pkgService },
+        { provide: ClinicalFormsAccessService, useValue: { has: () => false } },
+        { provide: ToastService, useValue: toast },
+      ],
     }).compileComponents();
     fixture = TestBed.createComponent(ClinicalFormsConfiguration);
     await settle();
@@ -187,5 +226,32 @@ describe('ClinicalFormsConfiguration (Hospital Admin dashboard)', () => {
     await settle();
     expect(api.previewConfiguration).toHaveBeenCalledWith('t-2', { templateVersionId: null, configurationJson: null });
     expect(q('preview-panel')?.textContent).toContain('As published');
+  });
+
+  it('shows configured packages and View Packages link when SuperAdmin has not granted permission', async () => {
+    await render();
+    expect(q('package-permission-banner')?.textContent).toContain('Managed by SuperAdmin');
+    expect(q('packages-summary', row('dental-intake'))?.textContent).toContain('Silver');
+    expect(q('packages-summary', row('dental-intake'))?.textContent).toContain('Golden');
+    expect(q('manage-packages', row('dental-intake'))?.textContent).toContain('View Packages');
+  });
+
+  it('shows Packages link and custom badge when SuperAdmin granted permission and form has hospital override', async () => {
+    await render([dental(), physio], [enabledDental], {
+      allowAdminPackageChange: true,
+      configs: [
+        {
+          templateId: 't-1',
+          allowAdminPackageChange: true,
+          defaultPackages: [],
+          hospitalPackages: [{ id: 'diamond', name: 'Diamond', price: 9000, isActive: true, treatments: [] }],
+          effectivePackages: [{ id: 'diamond', name: 'Diamond', price: 9000, isActive: true, treatments: [] }],
+          isOverridden: true,
+        },
+      ],
+    });
+    expect(q('package-permission-banner')?.textContent).toContain('Permission Enabled');
+    expect(q('package-custom-badge', row('dental-intake'))?.textContent).toContain('Hospital custom');
+    expect(q('manage-packages', row('dental-intake'))?.textContent?.trim()).toBe('Packages');
   });
 });

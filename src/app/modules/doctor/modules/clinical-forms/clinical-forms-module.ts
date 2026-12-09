@@ -9,10 +9,11 @@ import { ClinicalFormSubmission } from './pages/clinical-form-submission/clinica
 import { PatientClinicalForms } from './pages/patient-clinical-forms/patient-clinical-forms';
 import { ClinicalFormsConfiguration } from './pages/clinical-forms-configuration/clinical-forms-configuration';
 import { ClinicalFormConfigurationEditor } from './pages/clinical-form-configuration-editor/clinical-form-configuration-editor';
+import { ClinicalFormPackageEditor } from './pages/clinical-form-package-editor/clinical-form-package-editor';
 
 /** Lazy-loaded Clinical Forms feature (route: /clinical-forms, guarded by clinicalFormsGuard). */
 @NgModule({
-  declarations: [ClinicalFormsHome, ClinicalFormPreview, ClinicalFormSubmission, PatientClinicalForms, ClinicalFormsConfiguration, ClinicalFormConfigurationEditor],
+  declarations: [ClinicalFormsHome, ClinicalFormPreview, ClinicalFormSubmission, PatientClinicalForms, ClinicalFormsConfiguration, ClinicalFormConfigurationEditor, ClinicalFormPackageEditor],
   imports: [CommonModule, FormsModule, ClinicalFormsRoutingModule, ClinicalFormRendererModule],
 })
 export class ClinicalFormsModule {}

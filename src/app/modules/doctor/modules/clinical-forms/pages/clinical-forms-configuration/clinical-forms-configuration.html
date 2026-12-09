@@ -32,6 +32,24 @@
       <div class="alert alert-danger" data-test="preview-error">{{ previewError() }}</div>
     }
 
+    <div class="alert py-2 small d-flex align-items-center justify-content-between flex-wrap gap-2"
+      [class.alert-info]="canChangePackage()"
+      [class.alert-light]="!canChangePackage()"
+      [class.border]="!canChangePackage()"
+      data-test="package-permission-banner">
+      @if (canChangePackage()) {
+        <span>
+          <i class="fa-solid fa-unlock-keyhole me-1"></i>
+          <strong>Form Package Permission Enabled:</strong> SuperAdmin granted permission to customize package tiers (Silver / Golden / Diamond), prices, and treatments for each clinical form.
+        </span>
+      } @else {
+        <span class="text-muted">
+          <i class="fa-solid fa-lock me-1"></i>
+          <strong>Form Packages Managed by SuperAdmin:</strong> Package tiers, prices, and treatments are read-only until SuperAdmin grants permission to this hospital.
+        </span>
+      }
+    </div>
+
     <div class="card">
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -39,6 +57,7 @@
             <tr>
               <th scope="col">Form</th>
               <th scope="col">Specialty</th>
+              <th scope="col">Packages</th>
               <th scope="col">Version</th>
               <th scope="col">Status</th>
               <th scope="col">Last updated</th>
@@ -56,6 +75,24 @@
                   }
                 </td>
                 <td class="text-capitalize">{{ row.form.specialty }}</td>
+                <td>
+                  <div data-test="packages-summary">
+                    @if (row.packageConfig?.effectivePackages?.length) {
+                      <div class="d-flex flex-wrap gap-1 mb-1">
+                        @for (tier of row.packageConfig!.effectivePackages; track tier.id) {
+                          <span class="badge bg-light text-dark border">
+                            {{ tier.name }} · ₹{{ tier.price | number:'1.0-0' }}
+                          </span>
+                        }
+                      </div>
+                      @if (row.packageConfig?.isOverridden) {
+                        <small class="text-info d-block" data-test="package-custom-badge">Hospital custom</small>
+                      }
+                    } @else {
+                      <span class="text-muted small">No packages</span>
+                    }
+                  </div>
+                </td>
                 <td>
                   @if (row.versionNumber !== null) { v{{ row.versionNumber }} }
                   @if (row.form.configuration && row.latestPublished && row.latestPublished.versionNumber > row.form.configuration.activeVersionNumber) {
@@ -84,6 +121,8 @@
                     <a class="btn btn-sm btn-outline-primary me-1" [routerLink]="['/clinical-forms/configuration', row.form.templateId]"
                       [class.disabled]="isPending(row.form.templateId)" data-test="configure">Configure</a>
                   }
+                  <a class="btn btn-sm btn-outline-dark me-1" [routerLink]="['/clinical-forms/configuration', row.form.templateId, 'packages']"
+                    data-test="manage-packages">{{ canChangePackage() ? 'Packages' : 'View Packages' }}</a>
                   <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="showPreview(row)" [disabled]="isPending(row.form.templateId)" data-test="preview">Preview</button>
                   @if (row.status === 'enabled' && confirmingDisable() !== row.form.templateId) {
                     <button type="button" class="btn btn-sm btn-outline-danger" (click)="askDisable(row)" [disabled]="isPending(row.form.templateId)" data-test="disable">Disable</button>
@@ -92,7 +131,7 @@
               </tr>
               @if (confirmingDisable() === row.form.templateId) {
                 <tr data-test="disable-confirm">
-                  <td colspan="6">
+                  <td colspan="7">
                     <div class="alert alert-warning mb-0 d-flex flex-wrap gap-2 align-items-center justify-content-between">
                       <span><strong>Disable {{ row.form.formName }}?</strong> Staff will no longer be able to start new forms. Existing drafts and submitted
                         records stay available to view, and your configuration is kept if you enable it again.</span>
@@ -105,10 +144,10 @@
                 </tr>
               }
               @if (actionError()?.templateId === row.form.templateId) {
-                <tr data-test="action-error"><td colspan="6"><div class="alert alert-danger mb-0 py-2">{{ actionError()!.message }}</div></td></tr>
+                <tr data-test="action-error"><td colspan="7"><div class="alert alert-danger mb-0 py-2">{{ actionError()!.message }}</div></td></tr>
               }
             } @empty {
-              <tr><td colspan="6" class="text-center text-muted py-4" data-test="no-match">No forms match “{{ search() }}”.</td></tr>
+              <tr><td colspan="7" class="text-center text-muted py-4" data-test="no-match">No forms match “{{ search() }}”.</td></tr>
             }
           </tbody>
         </table>

@@ -287,4 +287,20 @@ export const ApiEndpoints = {
     REVISION_PDF: (submissionId: string, revisionNumber: number) => `${API_BASE_URL}/ClinicalFormPdfAPI/submission/${encodeURIComponent(submissionId)}/revision/${revisionNumber}`,
   },
 
+  // Clinical Form Packages (per-form packages like Silver/Golden/Diamond with price & form treatments; SuperAdmin sets defaults & grants Admin permission).
+  CLINICAL_FORM_PACKAGES: {
+    GET_FORM_PACKAGE_CONFIGS: `${API_BASE_URL}/ClinicalFormPackageAPI/getFormPackageConfigs`,
+    SAVE_FORM_PACKAGE_CONFIG: (templateId: string) =>
+      `${API_BASE_URL}/ClinicalFormPackageAPI/saveFormPackageConfig/${encodeURIComponent(templateId)}`,
+    GET_HOSPITAL_PERMISSIONS: `${API_BASE_URL}/ClinicalFormPackageAPI/getHospitalPermissions`,
+    SET_HOSPITAL_PERMISSION: `${API_BASE_URL}/ClinicalFormPackageAPI/setHospitalPermission`,
+    GET_MY_HOSPITAL_FORM_PACKAGES: `${API_BASE_URL}/ClinicalFormPackageAPI/getMyHospitalFormPackages`,
+    SAVE_MY_FORM_PACKAGE_CONFIG: (templateId: string) =>
+      `${API_BASE_URL}/ClinicalFormPackageAPI/saveMyFormPackageConfig/${encodeURIComponent(templateId)}`,
+    GET_SUBMISSION_PACKAGE: (submissionId: string) =>
+      `${API_BASE_URL}/ClinicalFormPackageAPI/getSubmissionPackage/${encodeURIComponent(submissionId)}`,
+    SET_SUBMISSION_PACKAGE: (submissionId: string) =>
+      `${API_BASE_URL}/ClinicalFormPackageAPI/setSubmissionPackage/${encodeURIComponent(submissionId)}`,
+  },
+
 };

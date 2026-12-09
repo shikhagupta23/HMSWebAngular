@@ -25,6 +25,7 @@
             <tr>
               <th scope="col">Form</th>
               <th scope="col">Specialty</th>
+              <th scope="col">Packages</th>
               <th scope="col">Version</th>
               <th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th>
             </tr>
@@ -34,6 +35,17 @@
               <tr data-test="form-row">
                 <td class="fw-medium">{{ form.formName }}</td>
                 <td class="text-capitalize">{{ form.specialty }}</td>
+                <td>
+                  @if (packagesByTemplate()[form.templateId]; as tiers) {
+                    <div class="d-flex flex-wrap gap-1">
+                      @for (tier of tiers; track tier.id) {
+                        <span class="badge bg-light text-dark border">{{ tier.name }} · ₹{{ tier.price | number:'1.0-0' }}</span>
+                      }
+                    </div>
+                  } @else {
+                    <span class="text-muted small">—</span>
+                  }
+                </td>
                 <td>v{{ form.versionNumber }}</td>
                 <td class="text-end">
                   <a class="btn btn-sm btn-outline-primary" [routerLink]="['forms', form.templateId, 'preview']">Preview</a>
