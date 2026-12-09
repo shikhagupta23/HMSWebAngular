@@ -1,0 +1,280 @@
+<div class="card border-0 shadow-sm">
+  <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
+    <div>
+      <h5 class="mb-0">
+        Packages for {{ formName || 'Clinical Form' }}
+      </h5>
+      <small class="text-muted">
+        Configure tier packages (e.g. Silver, Golden, Diamond), set each package price, and choose included treatments from this form.
+      </small>
+    </div>
+    @if (!readOnly) {
+      <div class="d-flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="btn btn-outline-primary btn-sm"
+          (click)="addStandardPresets()"
+          [disabled]="saving"
+          data-test="add-presets"
+        >
+          <i class="fa-solid fa-layer-group me-1"></i>+ Silver / Golden / Diamond
+        </button>
+        <button
+          type="button"
+          class="btn btn-primary btn-sm"
+          (click)="addCustomTier()"
+          [disabled]="saving"
+          data-test="add-tier"
+        >
+          <i class="fa-solid fa-plus me-1"></i>Add Package
+        </button>
+        @if (canResetToDefault) {
+          <button
+            type="button"
+            class="btn btn-outline-warning btn-sm"
+            (click)="resetToDefault.emit()"
+            [disabled]="saving"
+            data-test="reset-default"
+          >
+            Reset to Default
+          </button>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="card-body">
+    @if (validationError(); as err) {
+      <div class="alert alert-danger py-2 small" data-test="tier-validation-error">{{ err }}</div>
+    }
+
+    @if (tiers().length === 0) {
+      <div class="text-center text-muted py-4 border rounded bg-light-subtle" data-test="no-tiers">
+        <p class="mb-2">No packages configured for this form yet.</p>
+        @if (!readOnly) {
+          <button type="button" class="btn btn-sm btn-primary me-2" (click)="addStandardPresets()">
+            + Add Silver / Golden / Diamond
+          </button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="addCustomTier()">
+            + Add Custom Package
+          </button>
+        }
+      </div>
+    } @else {
+      <div class="d-flex flex-column gap-3">
+        @for (tier of tiers(); track tier.id; let idx = $index) {
+          <div class="card border" data-test="tier-card" [attr.data-tier-id]="tier.id">
+            <div class="card-body">
+              <div class="row g-2 align-items-end">
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold mb-1">Package Name <span class="text-danger">*</span></label>
+                  <input
+                    type="text"
+                    class="form-control form-control-sm"
+                    placeholder="e.g. Silver, Golden, Diamond"
+                    [value]="tier.name"
+                    [disabled]="readOnly || saving"
+                    (input)="updateTierField(tier.id, 'name', $any($event.target).value)"
+                    data-test="tier-name"
+                  />
+                </div>
+                <div class="col-md-2">
+                  <label class="form-label small fw-semibold mb-1">Price (₹) <span class="text-danger">*</span></label>
+                  <input
+                    type="number"
+                    min="0"
+                    class="form-control form-control-sm"
+                    [value]="tier.price"
+                    [disabled]="readOnly || saving"
+                    (input)="updateTierField(tier.id, 'price', +$any($event.target).value)"
+                    data-test="tier-price"
+                  />
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold mb-1">Description</label>
+                  <input
+                    type="text"
+                    class="form-control form-control-sm"
+                    placeholder="Optional summary"
+                    [value]="tier.description ?? ''"
+                    [disabled]="readOnly || saving"
+                    (input)="updateTierField(tier.id, 'description', $any($event.target).value)"
+                    data-test="tier-description"
+                  />
+                </div>
+                <div class="col-md-2 d-flex align-items-center justify-content-between justify-content-md-end gap-2">
+                  <div class="form-check form-switch mb-0">
+                    <input
+                      class="form-check-input"
+                      type="checkbox"
+                      role="switch"
+                      [id]="'tier-active-' + tier.id"
+                      [checked]="tier.isActive"
+                      [disabled]="readOnly || saving"
+                      (change)="updateTierField(tier.id, 'isActive', $any($event.target).checked)"
+                      data-test="tier-active"
+                    />
+                    <label class="form-check-label small" [for]="'tier-active-' + tier.id">
+                      {{ tier.isActive ? 'Active' : 'Off' }}
+                    </label>
+                  </div>
+                  @if (!readOnly) {
+                    <button
+                      type="button"
+                      class="btn btn-sm btn-outline-danger"
+                      title="Remove package"
+                      [disabled]="saving"
+                      (click)="removeTier(tier.id)"
+                      data-test="remove-tier"
+                    >
+                      <i class="fa-solid fa-trash"></i>
+                    </button>
+                  }
+                </div>
+              </div>
+
+              <!-- Treatments from this individual form -->
+              <div class="mt-3 pt-2 border-top">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                  <span class="small fw-semibold">
+                    Treatments Included ({{ tier.treatments.length }} selected)
+                  </span>
+                  @if (extracted().secondary.length > 0) {
+                    <button
+                      type="button"
+                      class="btn btn-link btn-sm p-0 text-decoration-none"
+                      (click)="showSecondary.set(!showSecondary())"
+                      data-test="toggle-secondary"
+                    >
+                      {{ showSecondary() ? 'Hide other form options' : 'Show other form options (' + extracted().secondary.length + ')' }}
+                    </button>
+                  }
+                </div>
+
+                @if (extracted().primary.length > 0) {
+                  <div class="d-flex flex-wrap gap-2 mb-2" data-test="primary-treatments">
+                    @for (tr of extracted().primary; track tr.key) {
+                      <label
+                        class="btn btn-sm mb-0"
+                        [class.btn-primary]="hasTreatment(tier, tr.key)"
+                        [class.btn-outline-secondary]="!hasTreatment(tier, tr.key)"
+                      >
+                        <input
+                          type="checkbox"
+                          class="form-check-input me-1"
+                          [checked]="hasTreatment(tier, tr.key)"
+                          [disabled]="readOnly || saving"
+                          (change)="toggleTreatment(tier.id, tr, $any($event.target).checked)"
+                          data-test="treatment-checkbox"
+                          [attr.data-treatment-key]="tr.key"
+                        />
+                        {{ tr.label }}
+                      </label>
+                    }
+                  </div>
+                } @else if (customTreatments().length === 0) {
+                  <div class="small text-muted mb-2">
+                    No treatment plan options detected in this form definition. Add custom treatments below or expand other form options.
+                  </div>
+                }
+
+                @if (showSecondary() && extracted().secondary.length > 0) {
+                  <div class="border rounded p-2 mb-2 bg-light-subtle" data-test="secondary-treatments">
+                    <div class="small text-muted mb-1">Other Form Options:</div>
+                    <div class="d-flex flex-wrap gap-2">
+                      @for (tr of extracted().secondary; track tr.key) {
+                        <label
+                          class="btn btn-sm mb-0"
+                          [class.btn-info]="hasTreatment(tier, tr.key)"
+                          [class.btn-outline-secondary]="!hasTreatment(tier, tr.key)"
+                        >
+                          <input
+                            type="checkbox"
+                            class="form-check-input me-1"
+                            [checked]="hasTreatment(tier, tr.key)"
+                            [disabled]="readOnly || saving"
+                            (change)="toggleTreatment(tier.id, tr, $any($event.target).checked)"
+                            data-test="treatment-checkbox"
+                            [attr.data-treatment-key]="tr.key"
+                          />
+                          <span class="small text-muted me-1">{{ tr.fieldLabel }}:</span>{{ tr.label }}
+                        </label>
+                      }
+                    </div>
+                  </div>
+                }
+
+                @if (customTreatments().length > 0) {
+                  <div class="d-flex flex-wrap gap-2 mb-2" data-test="custom-treatments">
+                    @for (tr of customTreatments(); track tr.key) {
+                      <label
+                        class="btn btn-sm mb-0"
+                        [class.btn-success]="hasTreatment(tier, tr.key)"
+                        [class.btn-outline-success]="!hasTreatment(tier, tr.key)"
+                      >
+                        <input
+                          type="checkbox"
+                          class="form-check-input me-1"
+                          [checked]="hasTreatment(tier, tr.key)"
+                          [disabled]="readOnly || saving"
+                          (change)="toggleTreatment(tier.id, tr, $any($event.target).checked)"
+                          data-test="treatment-checkbox"
+                          [attr.data-treatment-key]="tr.key"
+                        />
+                        {{ tr.label }}
+                      </label>
+                    }
+                  </div>
+                }
+
+                @if (!readOnly) {
+                  <div class="input-group input-group-sm" style="max-width: 24rem">
+                    <input
+                      type="text"
+                      class="form-control"
+                      placeholder="Add custom treatment for this form…"
+                      [value]="newCustomInput()[tier.id] ?? ''"
+                      [disabled]="saving"
+                      (input)="setCustomInput(tier.id, $any($event.target).value)"
+                      (keydown.enter)="$event.preventDefault(); addCustomTreatment(tier.id)"
+                      data-test="custom-treatment-input"
+                    />
+                    <button
+                      type="button"
+                      class="btn btn-outline-secondary"
+                      [disabled]="saving"
+                      (click)="addCustomTreatment(tier.id)"
+                      data-test="add-custom-treatment"
+                    >
+                      + Add
+                    </button>
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="card-footer bg-white d-flex justify-content-end gap-2">
+    <button type="button" class="btn btn-outline-secondary btn-sm" (click)="cancel.emit()" [disabled]="saving">
+      Close
+    </button>
+    @if (!readOnly) {
+      <button
+        type="button"
+        class="btn btn-primary btn-sm"
+        (click)="save()"
+        [disabled]="saving"
+        data-test="save-packages"
+      >
+        @if (saving) {
+          <span class="spinner-border spinner-border-sm me-1"></span>
+        }
+        Save Packages
+      </button>
+    }
+  </div>
+</div>

@@ -13,6 +13,7 @@ import { PrintSettingComponent } from './components/print-setting/print-setting'
 import { HospitalDetails } from './components/hospital-details/hospital-details';
 import { Package } from './components/package/package';
 import { AssignPackage } from './components/assign-package/assign-package';
+import { FormPackageManagement } from './components/form-package-management/form-package-management';
 
 const routes: Routes = [
   { path: '', component: Dashboard },
@@ -27,6 +28,7 @@ const routes: Routes = [
   { path: 'print-setting', component: PrintSettingComponent },
   { path: 'package', component: Package},
   { path: 'assign-package', component: AssignPackage},
+  { path: 'form-packages', component: FormPackageManagement },
   // Clinical Forms global template builder (SuperAdmin; the server authorizes every call).
   { path: 'clinical-forms', loadChildren: () => import('./form-builder/form-builder-module').then((m) => m.FormBuilderModule) },
   {path: 'hospital-details/:hospitalName', component: HospitalDetails}

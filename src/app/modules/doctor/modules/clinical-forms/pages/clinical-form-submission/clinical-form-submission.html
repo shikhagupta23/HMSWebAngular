@@ -178,6 +178,17 @@
       </div>
     }
 
+    <app-clinical-form-package-selector
+      [packages]="formPackages()"
+      [selectedPackageId]="selectedPackage()?.packageId ?? null"
+      [selectedSnapshot]="selectedPackage()"
+      [readOnly]="!canSelectPackage()"
+      [busy]="packageBusy()"
+      [showApplyTreatments]="!readOnly()"
+      (selectPackage)="selectSubmissionPackage($event)"
+      (applyTreatments)="applyPackageTreatmentsToForm()"
+    ></app-clinical-form-package-selector>
+
     <app-clinical-form-renderer [definition]="s.definition" [answers]="s.answers" [sectionAccess]="s.sections"
       [readOnly]="readOnly()" [patient]="patient()" [attachmentHandler]="attachmentHandler" [hideConsentSections]="true" (modelReady)="onModelReady($event)" />
 

@@ -1,13 +1,17 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ToastService } from '../../../../../../shared/services/toast-service';
+import { ClinicalFormsAccessService } from '../../services/clinical-forms-access-service';
 import { ClinicalFormsApiService } from '../../services/clinical-forms-api-service';
+import { ClinicalFormPackageService } from '../../services/clinical-form-package.service';
 import { ClinicalFormsError, toClinicalFormsError } from '../../services/clinical-forms-error';
 import {
   ClinicalFormVersionSummary,
   EnabledClinicalForm,
   FormDefinition,
   HospitalAvailableClinicalForm,
+  HospitalFormPackageConfigView,
 } from '../../models/clinical-forms.models';
 
 export type ConfigurationStatus = 'enabled' | 'disabled' | 'notEnabled';
@@ -22,11 +26,14 @@ export interface ConfigurationRow {
   /** True when staff can currently use the form (getEnabledForms). */
   availableToStaff: boolean;
   lastUpdated: string | null;
+  /** Effective per-form packages (e.g. Silver / Golden / Diamond) for this hospital. */
+  packageConfig: HospitalFormPackageConfigView | null;
 }
 
 /**
  * Hospital Admin dashboard for Clinical Forms (route: /clinical-forms/configuration).
- * Lists the published templates the hospital may use, with enable / disable / configure / preview.
+ * Lists the published templates the hospital may use, with enable / disable / configure / preview,
+ * plus link to manage per-form packages (Silver / Golden / Diamond, price & treatments) when permitted.
  * The hospital is never sent: every call is scoped by the server to the Admin's own hospital.
  */
 @Component({
@@ -36,6 +43,8 @@ export interface ConfigurationRow {
 })
 export class ClinicalFormsConfiguration implements OnInit {
   private readonly api = inject(ClinicalFormsApiService);
+  private readonly packageService = inject(ClinicalFormPackageService, { optional: true });
+  private readonly accessService = inject(ClinicalFormsAccessService, { optional: true });
   private readonly toast = inject(ToastService);
 
   readonly rows = signal<ConfigurationRow[]>([]);
@@ -47,6 +56,11 @@ export class ClinicalFormsConfiguration implements OnInit {
   readonly confirmingDisable = signal<string | null>(null);
   readonly actionError = signal<{ templateId: string; message: string } | null>(null);
 
+  readonly allowAdminPackageChange = signal(false);
+  readonly canChangePackage = computed(
+    () => this.allowAdminPackageChange() || !!this.accessService?.has('ManageFormPackages'),
+  );
+
   readonly preview = signal<{ templateId: string; formName: string; versionNumber: number; definition: FormDefinition; customized: boolean } | null>(null);
   readonly previewError = signal<string | null>(null);
 
@@ -54,7 +68,13 @@ export class ClinicalFormsConfiguration implements OnInit {
     const term = this.search().trim().toLowerCase();
     if (!term) return this.rows();
     return this.rows().filter((r) =>
-      [r.form.formName, r.form.specialty, r.form.formKey, r.form.description ?? ''].some((v) => v.toLowerCase().includes(term)));
+      [
+        r.form.formName,
+        r.form.specialty,
+        r.form.formKey,
+        r.form.description ?? '',
+        ...(r.packageConfig?.effectivePackages ?? []).map((p) => p.name),
+      ].some((v) => v.toLowerCase().includes(term)));
   });
 
   ngOnInit(): void {
@@ -64,9 +84,18 @@ export class ClinicalFormsConfiguration implements OnInit {
   load(): void {
     this.loading.set(true);
     this.loadError.set(null);
-    forkJoin({ available: this.api.getAvailableForms(), enabled: this.api.getEnabledForms() }).subscribe({
-      next: ({ available, enabled }) => {
-        this.rows.set(toRows(available ?? [], enabled ?? []));
+    const pkgObs = this.packageService
+      ? this.packageService.getMyHospitalFormPackages().pipe(catchError(() => of({ allowAdminPackageChange: false, configs: [] })))
+      : of({ allowAdminPackageChange: false, configs: [] });
+
+    forkJoin({
+      available: this.api.getAvailableForms(),
+      enabled: this.api.getEnabledForms(),
+      hospitalPackages: pkgObs,
+    }).subscribe({
+      next: ({ available, enabled, hospitalPackages }) => {
+        this.allowAdminPackageChange.set(!!hospitalPackages?.allowAdminPackageChange);
+        this.rows.set(toRows(available ?? [], enabled ?? [], hospitalPackages?.configs ?? []));
         this.loading.set(false);
       },
       error: (error) => {
@@ -150,13 +179,20 @@ export class ClinicalFormsConfiguration implements OnInit {
   }
 }
 
-export function toRows(available: HospitalAvailableClinicalForm[], enabled: EnabledClinicalForm[]): ConfigurationRow[] {
+export function toRows(
+  available: HospitalAvailableClinicalForm[],
+  enabled: EnabledClinicalForm[],
+  packageConfigs: HospitalFormPackageConfigView[] = [],
+): ConfigurationRow[] {
   const enabledIds = new Set(enabled.map((e) => e.templateId));
+  const pkgByTemplate = new Map(packageConfigs.map((c) => [c.templateId, c]));
+
   return available
     .map((form) => {
       const state = form.configuration ?? null;
       const latest = [...(form.publishedVersions ?? [])].sort((a, b) => b.versionNumber - a.versionNumber)[0] ?? null;
       const status: ConfigurationStatus = !state ? 'notEnabled' : state.isEnabled ? 'enabled' : 'disabled';
+
       return {
         form,
         status,
@@ -164,6 +200,7 @@ export function toRows(available: HospitalAvailableClinicalForm[], enabled: Enab
         latestPublished: latest,
         availableToStaff: enabledIds.has(form.templateId),
         lastUpdated: state ? (state.isEnabled ? state.enabledAt : state.disabledAt) ?? null : null,
+        packageConfig: pkgByTemplate.get(form.templateId) ?? null,
       } satisfies ConfigurationRow;
     })
     .sort((a, b) => a.form.formName.localeCompare(b.form.formName));

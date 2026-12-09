@@ -5,6 +5,7 @@ import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { ClinicalFormsModule } from '../../clinical-forms-module';
 import { ClinicalFormSubmission } from './clinical-form-submission';
 import { ClinicalFormsApiService } from '../../services/clinical-forms-api-service';
+import { ClinicalFormPackageService } from '../../services/clinical-form-package.service';
 import { ClinicalFormsError } from '../../services/clinical-forms-error';
 import { ApiService } from '../../../../../../shared/services/api-service';
 import { ApiEndpoints } from '../../../../../../shared/constants/api-endpoints';
@@ -787,6 +788,150 @@ describe('ClinicalFormSubmission page', () => {
       button('file-retry')!.click();
       await settle();
       expect(q('file-error')?.textContent).toContain('Check your connection');
+    });
+  });
+
+  describe('form treatment packages', () => {
+    it('shows active packages as optional cards, allows selecting/clearing, and applies treatments to the form', async () => {
+      const hairSub = submission(DOCTOR, SubmissionStatus.Draft, {
+        templateId: 't-hair',
+        formKey: 'adonai-hair-scalp-history',
+        formName: 'Hair & Scalp History Form',
+        definition: HAIR_AND_SCALP_HISTORY_V1,
+        answers: {},
+        sections: HAIR_AND_SCALP_HISTORY_V1.sections.map((s) => ({
+          key: s.key,
+          title: s.title,
+          clinical: !!s.clinical,
+          canEdit: true,
+        })),
+      });
+      await render(hairSub, consents(false));
+
+      const silver = {
+        id: 'silver',
+        name: 'Silver',
+        price: 2000,
+        isActive: true,
+        treatments: [{ key: 'treatmentPlan.planOptions:medicalManagement', label: 'Medical Management' }],
+      };
+      const golden = {
+        id: 'golden',
+        name: 'Golden',
+        price: 5500,
+        isActive: true,
+        treatments: [
+          {
+            key: 'treatmentPlan.planOptions:prpGfc',
+            label: 'PRP / GFC',
+            sectionKey: 'treatmentPlan',
+            fieldKey: 'planOptions',
+            optionValue: 'prpGfc',
+          },
+        ],
+      };
+      const inactiveDiamond = {
+        id: 'diamond',
+        name: 'Diamond',
+        price: 9000,
+        isActive: false,
+        treatments: [],
+      };
+
+      const comp = fixture.componentInstance;
+      const pkgService = TestBed.inject(ClinicalFormPackageService);
+      spyOn(pkgService, 'setSubmissionPackage').and.callFake((submissionId, templateId, selectedTier) =>
+        of({
+          submissionId,
+          templateId,
+          packageId: selectedTier?.id ?? null,
+          packageName: selectedTier?.name ?? null,
+          price: selectedTier?.price ?? null,
+          treatments: selectedTier?.treatments ?? [],
+        }),
+      );
+      comp.formPackages.set([silver, golden, inactiveDiamond]);
+      await settle();
+
+      // Only active packages appear
+      const cards = el().querySelectorAll('[data-test="package-option-card"]');
+      expect(cards.length).toBe(2);
+      expect(q('submission-package-panel')?.textContent).toContain('Optional');
+      expect(q('submission-package-panel')?.textContent).not.toContain('Diamond');
+
+      const goldenCard = el().querySelector<HTMLButtonElement>('[data-package-id="golden"]')!;
+      goldenCard.click();
+      await settle();
+
+      expect(comp.selectedPackage()?.packageName).toBe('Golden');
+      expect(goldenCard.querySelector('[data-test="package-selected-badge"]')).toBeTruthy();
+
+      button('apply-package-treatments')!.click();
+      await settle();
+
+      const answers = (comp as any).model.answers();
+      expect(answers.treatmentPlan.planOptions).toContain('prpGfc');
+
+      // Optional: clear selection
+      button('clear-package-selection')!.click();
+      await settle();
+      expect(comp.selectedPackage()).toBeNull();
+    });
+
+    it('keeps optional package selection enabled after submitting while hiding form-answer apply button', async () => {
+      const submittedSub = submission(DOCTOR, SubmissionStatus.Submitted, {
+        templateId: 't-hair',
+        formKey: 'adonai-hair-scalp-history',
+        formName: 'Hair & Scalp History Form',
+        definition: HAIR_AND_SCALP_HISTORY_V1,
+        answers: {},
+        sections: HAIR_AND_SCALP_HISTORY_V1.sections.map((s) => ({
+          key: s.key,
+          title: s.title,
+          clinical: !!s.clinical,
+          canEdit: false,
+        })),
+      });
+      await render(submittedSub, consents(true));
+
+      const comp = fixture.componentInstance;
+      const pkgService = TestBed.inject(ClinicalFormPackageService);
+      spyOn(pkgService, 'setSubmissionPackage').and.callFake((submissionId, templateId, selectedTier) =>
+        of({
+          submissionId,
+          templateId,
+          packageId: selectedTier?.id ?? null,
+          packageName: selectedTier?.name ?? null,
+          price: selectedTier?.price ?? null,
+          treatments: selectedTier?.treatments ?? [],
+        }),
+      );
+      comp.formPackages.set([
+        {
+          id: 'silver',
+          name: 'Silver',
+          price: 2000,
+          isActive: true,
+          treatments: [
+            {
+              key: 'treatmentPlan.planOptions:medicalManagement',
+              label: 'Medical Management',
+              sectionKey: 'treatmentPlan',
+              fieldKey: 'planOptions',
+              optionValue: 'medicalManagement',
+            },
+          ],
+        },
+      ]);
+      await settle();
+
+      const silverCard = el().querySelector<HTMLButtonElement>('[data-package-id="silver"]')!;
+      expect(silverCard.disabled).toBeFalse();
+      silverCard.click();
+      await settle();
+
+      expect(comp.selectedPackage()?.packageName).toBe('Silver');
+      expect(button('apply-package-treatments')).toBeNull();
     });
   });
 });

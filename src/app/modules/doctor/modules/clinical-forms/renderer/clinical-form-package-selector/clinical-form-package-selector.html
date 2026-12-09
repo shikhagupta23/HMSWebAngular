@@ -1,0 +1,111 @@
+@if (activePackages.length > 0 || selectedSnapshot?.packageId) {
+  <div class="card mb-3 border-primary-subtle" data-test="submission-package-panel">
+    <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div>
+        <h6 class="mb-0">
+          <i class="fa-solid fa-boxes-stacked me-1 text-primary"></i>Treatment Packages
+          <span class="badge bg-light text-muted border ms-1 fw-normal">Optional</span>
+        </h6>
+        <small class="text-muted">
+          @if (readOnly) {
+            Selected treatment package for this form.
+          } @else {
+            Select an active package below if applicable, or leave unselected.
+          }
+        </small>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        @if (!readOnly && selectedPackageId) {
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-secondary"
+            [disabled]="busy"
+            (click)="clearSelection()"
+            data-test="clear-package-selection"
+          >
+            No Package (Clear)
+          </button>
+        }
+        @if (canApplySelectedTreatments) {
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-primary"
+            [disabled]="busy"
+            (click)="applyTreatments.emit()"
+            data-test="apply-package-treatments"
+          >
+            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Apply Package Treatments to Form
+          </button>
+        }
+      </div>
+    </div>
+
+    <div class="card-body">
+      @if (activePackages.length > 0) {
+        <div class="row g-2" data-test="active-packages-grid">
+          @for (tier of activePackages; track tier.id) {
+            @let isSelected = selectedPackageId === tier.id;
+            <div class="col-12 col-md-4">
+              <button
+                type="button"
+                class="w-100 h-100 text-start card p-3 border"
+                [class.border-primary]="isSelected"
+                [class.bg-primary-subtle]="isSelected"
+                [class.shadow-sm]="isSelected"
+                [disabled]="readOnly || busy"
+                (click)="onCardClick(tier)"
+                data-test="package-option-card"
+                [attr.data-package-id]="tier.id"
+                [attr.aria-pressed]="isSelected"
+              >
+                <div class="d-flex align-items-center justify-content-between gap-2 w-100 mb-1">
+                  <span class="fw-semibold d-flex align-items-center gap-2">
+                    <input
+                      type="radio"
+                      class="form-check-input mt-0"
+                      [checked]="isSelected"
+                      [disabled]="readOnly || busy"
+                      tabindex="-1"
+                      aria-hidden="true"
+                    />
+                    {{ tier.name }}
+                  </span>
+                  <span class="fw-bold text-primary">₹{{ tier.price | number:'1.0-0' }}</span>
+                </div>
+                @if (tier.description) {
+                  <small class="text-muted d-block mb-2">{{ tier.description }}</small>
+                }
+                @if (tier.treatments.length > 0) {
+                  <div class="d-flex flex-wrap gap-1 mt-auto pt-1">
+                    @for (tr of tier.treatments; track tr.key) {
+                      <span class="badge bg-white text-dark border fw-normal">{{ tr.label }}</span>
+                    }
+                  </div>
+                } @else {
+                  <small class="text-muted mt-auto pt-1">No specific treatments linked</small>
+                }
+                <div class="mt-2">
+                  @if (isSelected) {
+                    <span class="badge bg-primary" data-test="package-selected-badge">
+                      <i class="fa-solid fa-check me-1"></i>Selected
+                    </span>
+                  } @else if (!readOnly) {
+                    <span class="badge bg-light text-primary border border-primary-subtle">Click to select</span>
+                  }
+                </div>
+              </button>
+            </div>
+          }
+        </div>
+      } @else if (selectedSnapshot?.packageId) {
+        <div class="d-flex flex-wrap align-items-center gap-2" data-test="submission-package-summary">
+          <span class="badge bg-primary">{{ selectedSnapshot!.packageName }}</span>
+          <strong>₹{{ selectedSnapshot!.price ?? 0 | number:'1.0-0' }}</strong>
+          @for (tr of selectedSnapshot!.treatments; track tr.key) {
+            <span class="badge bg-light text-dark border">{{ tr.label }}</span>
+          }
+        </div>
+      }
+    </div>
+  </div>
+}

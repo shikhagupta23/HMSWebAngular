@@ -177,5 +177,11 @@ export const MENU_ITEMS: MenuItem[] = [
     icon: "fa-solid fa-file-medical",
     route: "/superadmin/assign-package",
     roles: ["SuperAdmin"]
+  },
+  {
+    label: "Form Packages",
+    icon: "fa-solid fa-boxes-stacked",
+    route: "/superadmin/form-packages",
+    roles: ["SuperAdmin"]
   }
 ];

@@ -6,6 +6,7 @@ import { ClinicalFormSubmission } from './pages/clinical-form-submission/clinica
 import { PatientClinicalForms } from './pages/patient-clinical-forms/patient-clinical-forms';
 import { ClinicalFormsConfiguration } from './pages/clinical-forms-configuration/clinical-forms-configuration';
 import { ClinicalFormConfigurationEditor } from './pages/clinical-form-configuration-editor/clinical-form-configuration-editor';
+import { ClinicalFormPackageEditor } from './pages/clinical-form-package-editor/clinical-form-package-editor';
 import { clinicalFormsPermissionGuard, unsavedChangesGuard } from './guards/clinical-forms.guard';
 
 const routes: Routes = [
@@ -19,6 +20,11 @@ const routes: Routes = [
     component: ClinicalFormConfigurationEditor,
     canActivate: [clinicalFormsPermissionGuard('ManageHospitalTemplates')],
     canDeactivate: [unsavedChangesGuard],
+  },
+  {
+    path: 'configuration/:templateId/packages',
+    component: ClinicalFormPackageEditor,
+    canActivate: [clinicalFormsPermissionGuard('ManageHospitalTemplates')],
   },
   { path: 'submissions/:submissionId', component: ClinicalFormSubmission },
 ];

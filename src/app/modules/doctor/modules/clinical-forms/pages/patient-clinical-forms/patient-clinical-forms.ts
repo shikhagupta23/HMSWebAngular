@@ -1,10 +1,12 @@
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
-import { forkJoin } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ToastService } from '../../../../../../shared/services/toast-service';
 import { ClinicalFormsApiService } from '../../services/clinical-forms-api-service';
 import { ClinicalFormsAccessService } from '../../services/clinical-forms-access-service';
+import { ClinicalFormPackageService } from '../../services/clinical-form-package.service';
 import { ClinicalFormsError, toClinicalFormsError } from '../../services/clinical-forms-error';
 import {
   APPOINTMENT_CANCELLED,
@@ -14,7 +16,7 @@ import {
   appointmentStatusText,
   sameId,
 } from '../../services/clinical-forms-context-service';
-import { ClinicalFormSubmissionSummary, EnabledClinicalForm, SubmissionStatus } from '../../models/clinical-forms.models';
+import { ClinicalFormPackageTier, ClinicalFormSubmissionSummary, EnabledClinicalForm, SubmissionStatus } from '../../models/clinical-forms.models';
 
 /**
  * Patient clinical forms (route: /clinical-forms/patients/:patientId?appointmentId=…), in two modes:
@@ -33,6 +35,7 @@ import { ClinicalFormSubmissionSummary, EnabledClinicalForm, SubmissionStatus } 
 })
 export class PatientClinicalForms implements OnInit {
   private readonly api = inject(ClinicalFormsApiService);
+  private readonly packageService = inject(ClinicalFormPackageService, { optional: true });
   private readonly context = inject(ClinicalFormsContextService);
   private readonly accessService = inject(ClinicalFormsAccessService);
   private readonly route = inject(ActivatedRoute);
@@ -47,6 +50,7 @@ export class PatientClinicalForms implements OnInit {
   readonly patient = signal<ClinicalFormsPatient | null>(null);
   readonly appointments = signal<ClinicalFormsAppointment[]>([]);
   readonly forms = signal<EnabledClinicalForm[]>([]);
+  readonly packagesByTemplate = signal<Record<string, ClinicalFormPackageTier[]>>({});
   readonly submissions = signal<ClinicalFormSubmissionSummary[]>([]);
   readonly selectedAppointmentId = signal<string | null>(null);
   readonly includeVoided = signal(false);
@@ -84,16 +88,27 @@ export class PatientClinicalForms implements OnInit {
     this.contextError.set(null);
     this.createError.set(null);
 
+    const pkgObs = this.packageService
+      ? this.packageService.getMyHospitalFormPackages().pipe(catchError(() => of(null)))
+      : of(null);
+
     forkJoin({
       access: this.accessService.load(),
       submissions: this.api.getPatientSubmissions(patientId, { includeVoided: true }),
       forms: this.api.getEnabledForms(),
       patient: this.context.getPatient(patientId),
       appointments: this.context.getAppointments(patientId),
+      packages: pkgObs,
     }).subscribe({
-      next: ({ submissions, forms, patient, appointments }) => {
+      next: ({ submissions, forms, patient, appointments, packages }) => {
         this.submissions.set(submissions.dataList ?? []);
         this.forms.set(forms ?? []);
+        const pkgMap: Record<string, ClinicalFormPackageTier[]> = {};
+        for (const cfg of packages?.configs ?? []) {
+          const active = (cfg.effectivePackages ?? []).filter((p) => p.isActive);
+          if (active.length > 0) pkgMap[cfg.templateId] = active;
+        }
+        this.packagesByTemplate.set(pkgMap);
         this.patient.set(patient);
         this.appointments.set(appointments);
         this.applyRequestedAppointment(this.route.snapshot.queryParamMap.get('appointmentId'));

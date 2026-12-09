@@ -1,0 +1,290 @@
+<div class="page-wrapper">
+  <div class="content container-fluid">
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div>
+        <h3 class="page-title mb-0">Clinical Form Packages</h3>
+        <small class="text-muted">
+          Define per-form packages (e.g. Silver, Golden, Diamond), set prices &amp; treatments from each form, and grant Admins permission to customize them.
+        </small>
+      </div>
+      <div class="d-flex gap-2">
+        <a routerLink="/superadmin/clinical-forms" class="btn btn-outline-primary btn-sm">
+          <i class="fa-solid fa-pen-ruler me-1"></i>Form Builder
+        </a>
+      </div>
+    </div>
+
+    @if (pkgService.usingLocalFallback()) {
+      <div class="alert alert-info py-2 small" data-test="local-fallback-notice">
+        <i class="fa-solid fa-circle-info me-1"></i>
+        Backend <code>ClinicalFormPackageAPI</code> endpoints are not active yet — changes are persisted in browser storage so you can configure and test the full workflow from the UI.
+      </div>
+    }
+
+    <!-- Summary Cards -->
+    <div class="row g-3 mb-3">
+      <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body py-3">
+            <div class="small text-muted">Forms with Packages</div>
+            <div class="fs-4 fw-semibold" data-test="forms-count">
+              {{ configuredFormsCount() }} / {{ formRows().length }}
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body py-3">
+            <div class="small text-muted">Total Configured Form Tiers</div>
+            <div class="fs-4 fw-semibold" data-test="tiers-count">{{ totalTiersCount() }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-md-4">
+        <div class="card border-0 shadow-sm h-100">
+          <div class="card-body py-3">
+            <div class="small text-muted">Hospitals with Admin Permission</div>
+            <div class="fs-4 fw-semibold" data-test="permitted-count">
+              {{ permittedHospitalCount() }} / {{ permissionRows().length }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <ul class="nav nav-tabs mb-3" role="tablist">
+      <li class="nav-item" role="presentation">
+        <button
+          type="button"
+          class="nav-link"
+          [class.active]="activeTab() === 'forms'"
+          (click)="activeTab.set('forms')"
+          data-test="tab-forms"
+        >
+          <i class="fa-solid fa-file-waveform me-1"></i>Form Packages ({{ formRows().length }})
+        </button>
+      </li>
+      <li class="nav-item" role="presentation">
+        <button
+          type="button"
+          class="nav-link"
+          [class.active]="activeTab() === 'permissions'"
+          (click)="activeTab.set('permissions')"
+          data-test="tab-permissions"
+        >
+          <i class="fa-solid fa-user-shield me-1"></i>Admin Permissions ({{ permissionRows().length }})
+        </button>
+      </li>
+    </ul>
+
+    @if (loading()) {
+      <div class="text-center text-muted py-5" data-test="loading">
+        <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+        Loading clinical forms and hospitals…
+      </div>
+    } @else if (loadError(); as e) {
+      <div class="alert alert-danger" data-test="load-error">
+        {{ e }}
+        <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="load()">Retry</button>
+      </div>
+    } @else {
+      <!-- TAB 1: FORM PACKAGES -->
+      @if (activeTab() === 'forms') {
+        <div class="card border-0 shadow-sm mb-3">
+          <div class="card-body">
+            <div class="row g-2 align-items-center mb-3">
+              <div class="col-md-6">
+                <input
+                  type="search"
+                  class="form-control form-control-sm"
+                  placeholder="Search by form name, key, specialty or package tier…"
+                  [value]="formSearch()"
+                  (input)="formSearch.set($any($event.target).value)"
+                  data-test="form-search"
+                />
+              </div>
+              <div class="col-md-6 text-md-end small text-muted">
+                Click <strong>Configure Packages</strong> on any form to set Silver / Golden / Diamond tiers, prices, and treatments.
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Clinical Form</th>
+                    <th>Specialty</th>
+                    <th>Status</th>
+                    <th>Packages Configured</th>
+                    <th class="text-end">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of filteredFormRows(); track row.template.id) {
+                    <tr
+                      data-test="form-package-row"
+                      [attr.data-template-id]="row.template.id"
+                      [class.table-active]="editingRow()?.template?.id === row.template.id"
+                    >
+                      <td>
+                        <div class="fw-semibold">{{ row.template.formName }}</div>
+                        <small class="text-muted font-monospace">{{ row.template.formKey }}</small>
+                      </td>
+                      <td class="text-capitalize">{{ row.template.specialty }}</td>
+                      <td>
+                        @if (row.template.isActive) {
+                          <span class="badge bg-success">Active</span>
+                        } @else {
+                          <span class="badge bg-secondary">Inactive</span>
+                        }
+                      </td>
+                      <td data-test="packages-summary">
+                        @if (row.packages.length > 0) {
+                          <div class="d-flex flex-wrap gap-1">
+                            @for (tier of row.packages; track tier.id) {
+                              <span
+                                class="badge border"
+                                [class.bg-primary-subtle]="tier.isActive"
+                                [class.text-primary]="tier.isActive"
+                                [class.border-primary-subtle]="tier.isActive"
+                                [class.bg-light]="!tier.isActive"
+                                [class.text-muted]="!tier.isActive"
+                              >
+                                {{ tier.name }} · ₹{{ tier.price | number:'1.0-0' }}
+                                ({{ tier.treatments.length }})
+                              </span>
+                            }
+                          </div>
+                        } @else {
+                          <span class="text-muted small">No packages</span>
+                        }
+                      </td>
+                      <td class="text-end">
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-outline-primary"
+                          (click)="openEditor(row)"
+                          data-test="configure-form-packages"
+                        >
+                          <i class="fa-solid fa-sliders me-1"></i>Configure Packages
+                        </button>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="5" class="text-center text-muted py-4" data-test="no-forms">
+                        No clinical forms found.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        @if (editingRow(); as target) {
+          <div class="mb-4" data-test="superadmin-tier-editor">
+            @if (editorLoading()) {
+              <div class="card border-0 shadow-sm">
+                <div class="card-body text-center text-muted py-4">
+                  <div class="spinner-border spinner-border-sm me-2"></div>
+                  Loading form treatments for {{ target.template.formName }}…
+                </div>
+              </div>
+            } @else {
+              <app-clinical-form-package-tiers-editor
+                [formName]="target.template.formName"
+                [definition]="editingDefinition()"
+                [packages]="target.packages"
+                [saving]="editorSaving()"
+                (savePackages)="saveFormPackages($event)"
+                (cancel)="closeEditor()"
+              ></app-clinical-form-package-tiers-editor>
+            }
+          </div>
+        }
+      }
+
+      <!-- TAB 2: HOSPITAL ADMIN PERMISSIONS -->
+      @if (activeTab() === 'permissions') {
+        <div class="card border-0 shadow-sm">
+          <div class="card-body">
+            <div class="row g-2 align-items-center mb-3">
+              <div class="col-md-6">
+                <div class="small text-muted">
+                  When enabled for a hospital, that hospital's Admin can customize packages (Silver / Golden / Diamond), prices, and treatments for each clinical form individually.
+                </div>
+              </div>
+              <div class="col-md-6">
+                <input
+                  type="search"
+                  class="form-control form-control-sm"
+                  placeholder="Search hospitals…"
+                  [value]="hospitalSearch()"
+                  (input)="hospitalSearch.set($any($event.target).value)"
+                  data-test="hospital-search"
+                />
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Hospital</th>
+                    <th>Admin Package Permission</th>
+                    <th>Last Updated</th>
+                    <th class="text-end">Allow Admin to Manage Form Packages</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of filteredPermissionRows(); track row.hospitalId) {
+                    <tr data-test="hospital-permission-row" [attr.data-hospital-id]="row.hospitalId">
+                      <td class="fw-semibold">{{ row.hospitalName }}</td>
+                      <td>
+                        @if (row.allowAdminPackageChange) {
+                          <span class="badge bg-success" data-test="permission-badge">Allowed (All Clinical Forms)</span>
+                        } @else {
+                          <span class="badge bg-secondary" data-test="permission-badge">Restricted</span>
+                        }
+                      </td>
+                      <td>{{ row.updatedAt ? (row.updatedAt | date: 'dd MMM yyyy, HH:mm') : '—' }}</td>
+                      <td class="text-end">
+                        <div class="form-check form-switch d-inline-flex align-items-center gap-2 mb-0">
+                          <input
+                            class="form-check-input"
+                            type="checkbox"
+                            role="switch"
+                            [id]="'hp-perm-' + row.hospitalId"
+                            [checked]="row.allowAdminPackageChange"
+                            [disabled]="isHospitalPending(row.hospitalId)"
+                            (change)="onToggleHospitalPermission(row, $any($event.target).checked)"
+                            [attr.aria-label]="'Allow Admin package change for ' + row.hospitalName"
+                            data-test="hospital-permission-toggle"
+                          />
+                          @if (isHospitalPending(row.hospitalId)) {
+                            <span class="spinner-border spinner-border-sm text-primary"></span>
+                          }
+                        </div>
+                      </td>
+                    </tr>
+                  } @empty {
+                    <tr>
+                      <td colspan="4" class="text-center text-muted py-4" data-test="no-hospitals">
+                        No hospitals found.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      }
+    }
+  </div>
+</div>

@@ -1,0 +1,58 @@
+<div class="container-fluid py-3">
+  <a routerLink="/clinical-forms/configuration" class="small text-decoration-none">
+    <i class="fa-solid fa-arrow-left me-1"></i>Clinical Forms Configuration
+  </a>
+
+  @if (loading()) {
+    <div class="text-center text-muted py-5" data-test="loading">
+      <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+      Loading form packages…
+    </div>
+  } @else if (loadError(); as e) {
+    <div class="alert alert-danger mt-3" data-test="load-error">
+      {{ e.message }}
+      @if (e.kind === 'server' || e.kind === 'network') {
+        <button type="button" class="btn btn-sm btn-outline-danger ms-2" (click)="load()">Retry</button>
+      }
+    </div>
+  } @else if (form(); as f) {
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 my-3">
+      <div>
+        <h3 class="mb-0">{{ f.formName }} — Packages</h3>
+        <small class="text-muted text-capitalize">{{ f.specialty }}</small>
+        @if (isOverridden()) {
+          <span class="badge bg-info text-dark ms-2" data-test="hospital-override-badge">Hospital Custom</span>
+        } @else {
+          <span class="badge bg-light text-dark border ms-2" data-test="default-badge">SuperAdmin Default</span>
+        }
+      </div>
+    </div>
+
+    <div
+      class="alert py-2 small"
+      [class.alert-info]="canManage()"
+      [class.alert-warning]="!canManage()"
+      data-test="permission-notice"
+    >
+      @if (canManage()) {
+        <i class="fa-solid fa-unlock-keyhole me-1"></i>
+        SuperAdmin granted permission for your hospital: you can set package names (Silver / Golden / Diamond), prices, and treatments for this form.
+      } @else {
+        <i class="fa-solid fa-lock me-1"></i>
+        <strong>Read-only:</strong> SuperAdmin has not granted permission for this hospital to edit form packages.
+      }
+    </div>
+
+    <app-clinical-form-package-tiers-editor
+      [formName]="f.formName"
+      [definition]="definition()"
+      [packages]="packages()"
+      [readOnly]="!canManage()"
+      [saving]="saving()"
+      [canResetToDefault]="isOverridden()"
+      (savePackages)="save($event)"
+      (resetToDefault)="resetToDefault()"
+      (cancel)="goBack()"
+    ></app-clinical-form-package-tiers-editor>
+  }
+</div>

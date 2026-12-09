@@ -73,6 +73,15 @@
                       <div class="fw-semibold">{{ form.formName }}</div>
                       <small class="text-muted text-capitalize">{{ form.specialty }} · v{{ form.versionNumber }}</small>
                     </div>
+                    @if (packagesByTemplate()[form.templateId]; as tiers) {
+                      <div class="d-flex flex-wrap gap-1" data-test="visit-form-packages">
+                        @for (tier of tiers; track tier.id) {
+                          <span class="badge bg-light text-dark border fw-normal">
+                            {{ tier.name }} · ₹{{ tier.price | number:'1.0-0' }}
+                          </span>
+                        }
+                      </div>
+                    }
                     @if (activeForAppointment(form.templateId); as existing) {
                       <div class="small text-muted" data-test="existing-for-appointment">
                         {{ existing.status === Status.Draft ? 'Started, not yet submitted.' : 'Filled for this visit.' }}

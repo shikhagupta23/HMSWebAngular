@@ -1,5 +1,9 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
+import { ClinicalFormPackageTier } from '../../../../doctor/modules/clinical-forms/models/clinical-forms.models';
+import { ClinicalFormPackageService } from '../../../../doctor/modules/clinical-forms/services/clinical-form-package.service';
 import { ClinicalFormsError } from '../../../../doctor/modules/clinical-forms/services/clinical-forms-error';
 import { FormBuilderApiService } from '../../form-builder-api.service';
 import { FormTemplateSummary } from '../../form-builder.models';
@@ -13,11 +17,13 @@ import { KEBAB_PATTERN, toKebab } from '../../builder-utils';
 })
 export class FormTemplates implements OnInit {
   private readonly api = inject(FormBuilderApiService);
+  private readonly packageService = inject(ClinicalFormPackageService, { optional: true });
   private readonly router = inject(Router);
 
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);
   readonly templates = signal<FormTemplateSummary[]>([]);
+  readonly packagesByTemplate = signal<Record<string, ClinicalFormPackageTier[]>>({});
   readonly search = signal('');
   readonly filtered = computed(() => {
     const term = this.search().trim().toLowerCase();
@@ -41,9 +47,18 @@ export class FormTemplates implements OnInit {
   load(): void {
     this.loading.set(true);
     this.loadError.set(null);
-    this.api.getTemplates().subscribe({
-      next: (list) => {
-        this.templates.set(list);
+    const cfgObs = this.packageService
+      ? this.packageService.getFormPackageConfigs().pipe(catchError(() => of([])))
+      : of([]);
+
+    forkJoin({ templates: this.api.getTemplates(), configs: cfgObs }).subscribe({
+      next: ({ templates, configs }) => {
+        this.templates.set(templates);
+        const byId: Record<string, ClinicalFormPackageTier[]> = {};
+        for (const c of configs) {
+          if (c.packages?.length) byId[c.templateId] = c.packages;
+        }
+        this.packagesByTemplate.set(byId);
         this.loading.set(false);
       },
       error: (e: ClinicalFormsError) => {

@@ -20,7 +20,9 @@ import { MatIconModule } from '@angular/material/icon';
 import { HospitalDetails } from './components/hospital-details/hospital-details';
 import { Package } from './components/package/package';
 import { AssignPackage } from './components/assign-package/assign-package';
+import { FormPackageManagement } from './components/form-package-management/form-package-management';
 import { PrescriptionHelperValues } from '../doctor/modules/prescription/prescription-helper-values/prescription-helper-values';
+import { ClinicalFormRendererModule } from '../doctor/modules/clinical-forms/renderer/clinical-form-renderer-module';
 @NgModule({
   declarations: [
     Dashboard,
@@ -36,6 +38,7 @@ import { PrescriptionHelperValues } from '../doctor/modules/prescription/prescri
     HospitalDetails,
     Package,
     AssignPackage,
+    FormPackageManagement,
     PrescriptionHelperValues
   ],
   imports: [
@@ -47,7 +50,7 @@ import { PrescriptionHelperValues } from '../doctor/modules/prescription/prescri
     NgxMaterialIntlTelInputComponent,
     MatSelectModule,
     MatIconModule,
-    
+    ClinicalFormRendererModule,
   ]
 })
 export class SuperadminModule { }

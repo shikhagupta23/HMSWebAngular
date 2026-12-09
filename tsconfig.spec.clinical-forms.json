@@ -13,6 +13,7 @@
   "include": [
     "src/**/*.d.ts",
     "src/app/modules/doctor/modules/clinical-forms/**/*.spec.ts",
-    "src/app/modules/superadmin/form-builder/**/*.spec.ts"
+    "src/app/modules/superadmin/form-builder/**/*.spec.ts",
+    "src/app/modules/superadmin/components/form-package-management/**/*.spec.ts"
   ]
 }
