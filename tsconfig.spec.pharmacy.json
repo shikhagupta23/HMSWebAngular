@@ -1,0 +1,17 @@
+// Test configuration for the Pharmacy feature only.
+// The application-wide tsconfig.spec.json currently cannot compile because of pre-existing errors in
+// unrelated files (two stale scaffolded specs and two unused imports of the Node 'console' module).
+// Usage: ng test --ts-config=tsconfig.spec.pharmacy.json --include=src/app/modules/pharmacy/**/*.spec.ts
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/spec-pharmacy",
+    "types": [
+      "jasmine"
+    ]
+  },
+  "include": [
+    "src/**/*.d.ts",
+    "src/app/modules/pharmacy/**/*.spec.ts"
+  ]
+}

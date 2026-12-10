@@ -129,6 +129,7 @@ export class Login implements OnInit {
       receptionist: '/dashboard',
       admin: '/superadmin',
       superadmin: '/superadmin',
+      pharmacist: '/pharmacy',
     };
 
     const path = routes[role?.toLowerCase()];

@@ -33,6 +33,7 @@ export class Header implements OnInit {
     const role = (this.role || '').toLowerCase();
     if (role === 'doctor') return "Here's what's happening in your clinic today.";
     if (role === 'receptionist') return "Here's what's happening at the front desk today.";
+    if (role === 'pharmacist') return "Here's what's happening in your pharmacy today.";
     if (role === 'admin') return "Here's your hospital overview for today.";
     if (role === 'superadmin') return "Here's your platform overview for today.";
     return "Here's what's happening today.";
@@ -94,6 +95,8 @@ export class Header implements OnInit {
 
     if (role === 'doctor' || role === 'receptionist') {
       this.router.navigate(['/dashboard']);
+    } else if (role === 'pharmacist') {
+      this.router.navigate(['/pharmacy']);
     } else if (role === 'admin' || role === 'superadmin') {
       this.router.navigate(['/superadmin']);
     } else {

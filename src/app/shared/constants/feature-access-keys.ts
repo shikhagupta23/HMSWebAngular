@@ -8,7 +8,8 @@ export const FeatureAccessKeys = {
   CompletedAppointments: 'COM@2389sdh23',
   OngoingAppointments: 'ONG@2389sdh23',
   CancelledAppointments: 'CAN@2389sdh23',
-  Patients: 'PAT@2389sdh23'
+  Patients: 'PAT@2389sdh23',
+  Pharmacy: 'PHARMACY@2389sdh23',
 } as const;
 
 export type FeatureKey =

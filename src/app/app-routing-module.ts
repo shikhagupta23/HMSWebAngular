@@ -3,6 +3,7 @@ import { RouterModule, Routes } from '@angular/router';
 import { AuthLayout } from './Layout/auth-layout/auth-layout';
 import { MainLayout } from './Layout/main-layout/main-layout';
 import { authGuard } from './shared/guards/auth.guard';
+import { pharmacyGuard } from './modules/pharmacy/guards/pharmacy.guard';
 import { Dashboard } from './shared/components/dashboard/dashboard';
 
 const routes: Routes = [
@@ -44,6 +45,14 @@ const routes: Routes = [
         loadChildren: () =>
           import('./modules/superadmin/superadmin-module').then(
             (m) => m.SuperadminModule
+          ),
+      },
+      {
+        path: 'pharmacy',
+        canActivate: [pharmacyGuard],
+        loadChildren: () =>
+          import('./modules/pharmacy/pharmacy-module').then(
+            (m) => m.PharmacyModule
           ),
       },
     ],

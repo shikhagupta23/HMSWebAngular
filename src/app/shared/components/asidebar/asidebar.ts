@@ -5,6 +5,7 @@ import { AsidebarService } from './services/asidebar-service';
 import { MENU_ITEMS, MenuItem } from '../../constants/menu.config';
 import { MenuService } from '../../services/menu-service';
 import { ClinicalFormsAccessService } from '../../../modules/doctor/modules/clinical-forms/services/clinical-forms-access-service';
+import { PharmacyAccessService } from '../../../modules/pharmacy/services/pharmacy-access-service';
 
 @Component({
   selector: 'app-asidebar',
@@ -17,6 +18,7 @@ export class Asidebar {
   private asidebarService = inject(AsidebarService);
   private menuService = inject(MenuService);
   private clinicalFormsAccess = inject(ClinicalFormsAccessService);
+  private pharmacyAccess = inject(PharmacyAccessService);
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
 
@@ -39,11 +41,9 @@ export class Asidebar {
     this.menu = this.menuService.getFilteredMenu(MENU_ITEMS);
     this.loadDoctorDetails();
 
-    // Clinical Forms visibility is verified by the server; refresh the menu once it is known.
-    this.clinicalFormsAccess.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.menu = this.menuService.getFilteredMenu(MENU_ITEMS);
-      this.cdr.markForCheck();
-    });
+    // Clinical Forms and Pharmacy visibility are verified by the server; refresh the menu once known.
+    this.clinicalFormsAccess.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshMenu());
+    this.pharmacyAccess.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshMenu());
 
     this.asidebarService.doctorDetails$.subscribe(data => {
       if (data) {
@@ -55,6 +55,11 @@ export class Asidebar {
       const doctorId = this.authService.getLoggedInUserId();
       this.asidebarService.loadDoctorDetails(doctorId);
     }
+  }
+
+  private refreshMenu(): void {
+    this.menu = this.menuService.getFilteredMenu(MENU_ITEMS);
+    this.cdr.markForCheck();
   }
 
   loadDoctorDetails(){
@@ -93,7 +98,7 @@ isExactRoute(item: MenuItem): boolean {
 
   if (Array.isArray(route)) return false;
 
-  return route === '/superadmin' || route === '/doctor';
+  return route === '/superadmin' || route === '/doctor' || route === '/pharmacy/billing';
 }
 
 

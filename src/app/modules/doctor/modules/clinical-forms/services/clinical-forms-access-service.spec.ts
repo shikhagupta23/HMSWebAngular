@@ -5,6 +5,7 @@ import { Observable, of, throwError } from 'rxjs';
 import { ClinicalFormsAccessService } from './clinical-forms-access-service';
 import { ClinicalFormsApiService } from './clinical-forms-api-service';
 import { AuthService } from '../../../../auth/services/auth-service';
+import { PharmacyAccessService } from '../../../../pharmacy/services/pharmacy-access-service';
 import { clinicalFormsGuard, clinicalFormsPermissionGuard } from '../guards/clinical-forms.guard';
 import { MenuService } from '../../../../../shared/services/menu-service';
 import { MenuItem } from '../../../../../shared/constants/menu.config';
@@ -24,6 +25,7 @@ describe('Clinical Forms access', () => {
         provideZonelessChangeDetection(),
         provideRouter([]),
         { provide: ClinicalFormsApiService, useValue: { getAccess } },
+        { provide: PharmacyAccessService, useValue: { isEnabled: () => false, canAny: () => false } },
         { provide: AuthService, useValue: { getToken: () => token, get role() { return 'Doctor'; }, hasFeature: () => false, hasAnyExtendableFeature: () => false } },
       ],
     });

@@ -32,7 +32,7 @@ export class MainLayout {
     }
     const r = (this.role || '').toLowerCase();
     this.isAdminOrSuperadmin = r === 'admin' || r === 'superadmin';
-    this.isDoctorOrReceptionist = r === 'doctor' || r === 'receptionist';
+    this.isDoctorOrReceptionist = r === 'doctor' || r === 'receptionist' || r === 'pharmacist';
   }
 
   toggleProfileMenu() {

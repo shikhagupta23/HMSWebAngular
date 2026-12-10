@@ -303,4 +303,46 @@ export const ApiEndpoints = {
       `${API_BASE_URL}/ClinicalFormPackageAPI/setSubmissionPackage/${encodeURIComponent(submissionId)}`,
   },
 
+  PHARMACY: {
+    ACCESS: `${API_BASE_URL}/pharmacy/access`,
+
+    LOCATIONS: `${API_BASE_URL}/pharmacy/locations`,
+    LOCATION: (id: number) => `${API_BASE_URL}/pharmacy/locations/${id}`,
+    LOCATION_USERS: (id: number) => `${API_BASE_URL}/pharmacy/locations/${id}/users`,
+
+    MEDICINES: `${API_BASE_URL}/pharmacy/medicines`,
+    MEDICINE: (id: number) => `${API_BASE_URL}/pharmacy/medicines/${id}`,
+    MEDICINE_STATUS: (id: number) => `${API_BASE_URL}/pharmacy/medicines/${id}/status`,
+    MEDICINE_SEARCH: `${API_BASE_URL}/pharmacy/medicines/search`,
+
+    SUPPLIERS: `${API_BASE_URL}/pharmacy/suppliers`,
+    SUPPLIER: (id: number) => `${API_BASE_URL}/pharmacy/suppliers/${id}`,
+
+    PURCHASES: `${API_BASE_URL}/pharmacy/purchases`,
+    PURCHASE: (id: number) => `${API_BASE_URL}/pharmacy/purchases/${id}`,
+    PURCHASE_RECEIVE: (id: number) => `${API_BASE_URL}/pharmacy/purchases/${id}/receive`,
+    PURCHASE_CANCEL: (id: number) => `${API_BASE_URL}/pharmacy/purchases/${id}/cancel`,
+
+    INVENTORY: `${API_BASE_URL}/pharmacy/inventory`,
+    INVENTORY_BATCHES: (medicineId: number) => `${API_BASE_URL}/pharmacy/inventory/batches/${medicineId}`,
+    INVENTORY_LOW_STOCK: `${API_BASE_URL}/pharmacy/inventory/low-stock`,
+    INVENTORY_NEAR_EXPIRY: `${API_BASE_URL}/pharmacy/inventory/near-expiry`,
+    INVENTORY_EXPIRED: `${API_BASE_URL}/pharmacy/inventory/expired`,
+    INVENTORY_LEDGER: `${API_BASE_URL}/pharmacy/inventory/ledger`,
+    INVENTORY_ADJUSTMENTS: `${API_BASE_URL}/pharmacy/inventory/adjustments`,
+
+    BILLING_PREVIEW: `${API_BASE_URL}/pharmacy/billing/preview`,
+    BILLING: `${API_BASE_URL}/pharmacy/billing`,
+    BILL: (id: number) => `${API_BASE_URL}/pharmacy/billing/${id}`,
+    BILL_INVOICE: (id: number) => `${API_BASE_URL}/pharmacy/billing/${id}/invoice`,
+    BILL_CANCEL: (id: number) => `${API_BASE_URL}/pharmacy/billing/${id}/cancel`,
+    BILL_PAYMENTS: (id: number) => `${API_BASE_URL}/pharmacy/billing/${id}/payments`,
+
+    REFUNDS: `${API_BASE_URL}/pharmacy/refunds`,
+    REFUND: (id: number) => `${API_BASE_URL}/pharmacy/refunds/${id}`,
+
+    REPORT_SALES_SUMMARY: `${API_BASE_URL}/pharmacy/reports/sales-summary`,
+    REPORT_STOCK_VALUATION: `${API_BASE_URL}/pharmacy/reports/stock-valuation`,
+  },
+
 };

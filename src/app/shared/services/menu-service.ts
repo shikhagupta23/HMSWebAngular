@@ -3,10 +3,12 @@ import { AuthService } from "../../modules/auth/services/auth-service";
 import { MenuItem } from "../constants/menu.config";
 import { ClinicalFormsAccessService } from "../../modules/doctor/modules/clinical-forms/services/clinical-forms-access-service";
 import { ClinicalFormPermission } from "../../modules/doctor/modules/clinical-forms/models/clinical-forms.models";
+import { PharmacyAccessService } from "../../modules/pharmacy/services/pharmacy-access-service";
 
 @Injectable({ providedIn: 'root' })
 export class MenuService {
   private clinicalForms = inject(ClinicalFormsAccessService);
+  private pharmacyAccess = inject(PharmacyAccessService);
 
   constructor(private auth: AuthService) {}
 
@@ -51,6 +53,14 @@ private canShow(item: MenuItem): boolean {
     return false;
   }
   if (item.clinicalFormsPermission && !this.clinicalForms.has(item.clinicalFormsPermission as ClinicalFormPermission)) {
+    return false;
+  }
+
+  // Pharmacy: server-verified access (GET /api/pharmacy/access), not the JWT feature list
+  if (item.requiresPharmacy && !this.pharmacyAccess.isEnabled()) {
+    return false;
+  }
+  if (item.pharmacyPermissions?.length && !this.pharmacyAccess.canAny(...item.pharmacyPermissions)) {
     return false;
   }
 

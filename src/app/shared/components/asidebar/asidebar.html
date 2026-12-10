@@ -40,7 +40,7 @@
         </a>
 
         <ul *ngIf="item.children && item.expanded" class="submenu">
-          <li *ngFor="let child of item.children" routerLinkActive="active">
+          <li *ngFor="let child of item.children" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: isExactRoute(child) }">
             <a [routerLink]="resolveRoute(child)">
               <span class="mp-nav__ico mp-nav__ico--sm"><i [class]="child.icon"></i></span>
               <span class="mp-nav__label">{{ child.label }}</span>

@@ -623,7 +623,12 @@ export interface StockValuation {
 
 // ------------------------------------------------------------------ permissions
 
-/** Permission names checked by the server. The client mirrors the role map only to hide what would be refused. */
+export interface PharmacyAccess {
+  isEnabled: boolean;
+  permissions: PharmacyPermission[];
+}
+
+/** Permission names checked by the server. The client reads them from GET /api/pharmacy/access to hide what would be refused. */
 export type PharmacyPermission =
   | 'Pharmacy.Medicines.View'
   | 'Pharmacy.Medicines.Manage'

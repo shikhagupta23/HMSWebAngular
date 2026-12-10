@@ -5,6 +5,7 @@ import { MENU_ITEMS, MenuItem } from '../../constants/menu.config';
 import { AsidebarService } from '../asidebar/services/asidebar-service';
 import { MenuService } from '../../services/menu-service';
 import { ClinicalFormsAccessService } from '../../../modules/doctor/modules/clinical-forms/services/clinical-forms-access-service';
+import { PharmacyAccessService } from '../../../modules/pharmacy/services/pharmacy-access-service';
 @Component({
   selector: 'app-admin-sidebar',
   standalone: false,
@@ -16,6 +17,7 @@ export class AdminSidebar {
   private asidebarService = inject(AsidebarService);
   private menuService = inject(MenuService);
   private clinicalFormsAccess = inject(ClinicalFormsAccessService);
+  private pharmacyAccess = inject(PharmacyAccessService);
   private cdr = inject(ChangeDetectorRef);
   private destroyRef = inject(DestroyRef);
 
@@ -38,11 +40,14 @@ export class AdminSidebar {
     this.menu = this.menuService.getFilteredMenu(MENU_ITEMS);
     this.loadDoctorDetails();
 
-    // Clinical Forms visibility is verified by the server; refresh the menu once it is known.
-    this.clinicalFormsAccess.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
-      this.menu = this.menuService.getFilteredMenu(MENU_ITEMS);
-      this.cdr.markForCheck();
-    });
+    // Clinical Forms and Pharmacy visibility are verified by the server; refresh the menu once known.
+    this.clinicalFormsAccess.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshMenu());
+    this.pharmacyAccess.load().pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => this.refreshMenu());
+  }
+
+  private refreshMenu(): void {
+    this.menu = this.menuService.getFilteredMenu(MENU_ITEMS);
+    this.cdr.markForCheck();
   }
 
   loadDoctorDetails(){

@@ -1,4 +1,5 @@
 import { FeatureAccessKeys } from "./feature-access-keys";
+import { PharmacyPermission } from "../../modules/pharmacy/models/pharmacy.models";
 
 export interface MenuItem {
   label: string;
@@ -13,6 +14,10 @@ export interface MenuItem {
   requiresClinicalForms?: boolean;
   /** Additionally requires this server-reported Clinical Forms permission (e.g. 'ManageHospitalTemplates'). */
   clinicalFormsPermission?: string;
+  /** Shown only when the server's Pharmacy access check reports the feature enabled. */
+  requiresPharmacy?: boolean;
+  /** Shown only when the user has at least one of these Pharmacy permissions. */
+  pharmacyPermissions?: PharmacyPermission[];
 }
 
 export const MENU_ITEMS: MenuItem[] = [
@@ -85,7 +90,78 @@ export const MENU_ITEMS: MenuItem[] = [
     icon: "fa-solid fa-receipt",
     route: "/invoice",
     roles: ["Admin", "Receptionist"]
-  },  
+  },
+  {
+    label: "Pharmacy",
+    icon: "fa-solid fa-prescription-bottle-medical",
+    roles: ["Admin", "Pharmacist", "Receptionist", "Doctor"],
+    requiresPharmacy: true,
+    children: [
+      {
+        label: "New Sale",
+        icon: "fa-solid fa-cash-register",
+        route: "/pharmacy/billing/new",
+        roles: ["Admin", "Pharmacist", "Receptionist"],
+        pharmacyPermissions: ["Pharmacy.Billing.Create"]
+      },
+      {
+        label: "Bills",
+        icon: "fa-solid fa-file-invoice-dollar",
+        route: "/pharmacy/billing",
+        roles: ["Admin", "Pharmacist", "Receptionist"],
+        pharmacyPermissions: ["Pharmacy.Billing.View"]
+      },
+      {
+        label: "Refunds",
+        icon: "fa-solid fa-rotate-left",
+        route: "/pharmacy/refunds",
+        roles: ["Admin", "Pharmacist"],
+        pharmacyPermissions: ["Pharmacy.Refunds.Manage"]
+      },
+      {
+        label: "Inventory",
+        icon: "fa-solid fa-boxes-stacked",
+        route: "/pharmacy/inventory",
+        roles: ["Admin", "Pharmacist", "Receptionist", "Doctor"],
+        pharmacyPermissions: ["Pharmacy.Inventory.View"]
+      },
+      {
+        label: "Purchases",
+        icon: "fa-solid fa-cart-flatbed",
+        route: "/pharmacy/purchases",
+        roles: ["Admin", "Pharmacist"],
+        pharmacyPermissions: ["Pharmacy.Purchases.Manage"]
+      },
+      {
+        label: "Suppliers",
+        icon: "fa-solid fa-truck-field",
+        route: "/pharmacy/suppliers",
+        roles: ["Admin", "Pharmacist"],
+        pharmacyPermissions: ["Pharmacy.Purchases.Manage"]
+      },
+      {
+        label: "Medicines",
+        icon: "fa-solid fa-capsules",
+        route: "/pharmacy/medicines",
+        roles: ["Admin", "Pharmacist", "Receptionist", "Doctor"],
+        pharmacyPermissions: ["Pharmacy.Medicines.View", "Pharmacy.Medicines.Manage"]
+      },
+      {
+        label: "Locations",
+        icon: "fa-solid fa-location-dot",
+        route: "/pharmacy/locations",
+        roles: ["Admin"],
+        pharmacyPermissions: ["Pharmacy.Locations.Manage"]
+      },
+      {
+        label: "Reports",
+        icon: "fa-solid fa-chart-line",
+        route: "/pharmacy/reports",
+        roles: ["Admin", "Pharmacist"],
+        pharmacyPermissions: ["Pharmacy.Reports.View"]
+      }
+    ]
+  },
     {
     label: "Prescription Helper Values",
     icon: "fa-solid fa-file-medical",

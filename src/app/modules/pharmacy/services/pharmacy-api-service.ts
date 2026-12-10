@@ -23,6 +23,7 @@ import {
   MedicineSearchResult,
   PageQuery,
   Paged,
+  PharmacyAccess,
   PharmacyApiResponse,
   PharmacyLocation,
   Purchase,
@@ -52,6 +53,17 @@ type Query = object | null | undefined;
 export class PharmacyApiService {
   private readonly http = inject(HttpClient);
   private readonly urls = ApiEndpoints.PHARMACY;
+
+  // ------------------------------------------------------------------ access
+
+  getAccess(): Observable<PharmacyAccess> {
+    return this.http
+      .get<unknown>(this.urls.ACCESS, { context: contextFor(true) })
+      .pipe(
+        map((response) => unwrapAccessResponse(response)),
+        catchError((error) => throwError(() => toPharmacyError(error))),
+      );
+  }
 
   // ------------------------------------------------------------------ locations
 
@@ -292,6 +304,32 @@ function failed(response: PharmacyApiResponse<unknown> | null | undefined): Phar
 
 function contextFor(background: boolean): HttpContext {
   return new HttpContext().set(SKIP_LOADER, background);
+}
+
+function unwrapAccessResponse(response: unknown): PharmacyAccess {
+  if (!response || typeof response !== 'object') {
+    throw failed(undefined);
+  }
+  const body = response as Record<string, unknown>;
+  const hasEnvelopeFlag = 'success' in body || 'isSuccess' in body || 'Success' in body || 'IsSuccess' in body;
+  if (hasEnvelopeFlag) {
+    const ok = body['success'] ?? body['isSuccess'] ?? body['Success'] ?? body['IsSuccess'];
+    if (!ok) {
+      throw failed(body as unknown as PharmacyApiResponse<unknown>);
+    }
+    const data = (body['data'] ?? body['Data']) as Record<string, unknown> | undefined;
+    return normalizeAccess(data);
+  }
+  if ('isEnabled' in body || 'IsEnabled' in body) {
+    return normalizeAccess(body);
+  }
+  throw failed(body as unknown as PharmacyApiResponse<unknown>);
+}
+
+function normalizeAccess(raw: Record<string, unknown> | undefined | null): PharmacyAccess {
+  const isEnabled = Boolean(raw?.['isEnabled'] ?? raw?.['IsEnabled']);
+  const permissions = (raw?.['permissions'] ?? raw?.['Permissions'] ?? []) as PharmacyAccess['permissions'];
+  return { isEnabled, permissions: Array.isArray(permissions) ? permissions : [] };
 }
 
 /** Query string from an object, leaving out null, undefined and empty values. */
