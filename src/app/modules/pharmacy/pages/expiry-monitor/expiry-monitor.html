@@ -1,0 +1,238 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Expiry monitor" subtitle="Recently expired and upcoming expiry batches across accessible locations." [showLocation]="false">
+    @if (access.can('Pharmacy.Inventory.View')) {
+      <a routerLink="/pharmacy/inventory" class="btn btn-outline-secondary btn-sm">
+        <i class="fa-solid fa-boxes-stacked me-1"></i> Inventory
+      </a>
+    }
+    @if (access.canAny('Pharmacy.Reports.View', 'Pharmacy.Billing.View')) {
+      <a routerLink="/pharmacy/reports/medicine-sales" class="btn btn-outline-primary btn-sm">
+        <i class="fa-solid fa-chart-column me-1"></i> Medicine sales
+      </a>
+    }
+  </app-pharmacy-header>
+
+  <app-pharmacy-error-alert [error]="summaryError()"></app-pharmacy-error-alert>
+
+  <!-- Expiry summary buckets -->
+  @if (summary(); as s) {
+    <div class="row g-2 mb-3">
+      <div class="col-6 col-md-4 col-xl">
+        <button type="button" class="card h-100 w-100 text-start border-danger p-0 btn btn-link text-decoration-none"
+          (click)="pickBucket('AllExpired')">
+          <div class="card-body py-2 px-3">
+            <small class="text-danger fw-medium d-block">All expired</small>
+            <div class="fs-5 fw-semibold text-dark">{{ s.allExpired.batchCount }} batches</div>
+            <small class="text-muted">{{ s.allExpired.medicineCount }} meds · ₹{{ s.allExpired.valueAtPurchaseRate | number: '1.2-2' }}</small>
+          </div>
+        </button>
+      </div>
+      <div class="col-6 col-md-4 col-xl">
+        <button type="button" class="card h-100 w-100 text-start border-danger-subtle p-0 btn btn-link text-decoration-none"
+          (click)="pickBucket('RecentlyExpired')">
+          <div class="card-body py-2 px-3">
+            <small class="text-danger fw-medium d-block">Expired (last {{ s.pastDays }}d)</small>
+            <div class="fs-5 fw-semibold text-dark">{{ s.recentlyExpired.batchCount }} batches</div>
+            <small class="text-muted">{{ s.recentlyExpired.medicineCount }} meds · ₹{{ s.recentlyExpired.valueAtPurchaseRate | number: '1.2-2' }}</small>
+          </div>
+        </button>
+      </div>
+      <div class="col-6 col-md-4 col-xl">
+        <button type="button" class="card h-100 w-100 text-start border-warning p-0 btn btn-link text-decoration-none"
+          (click)="pickBucket('ExpiringSoon', 7)">
+          <div class="card-body py-2 px-3">
+            <small class="text-warning fw-medium d-block">Expiring in 7d</small>
+            <div class="fs-5 fw-semibold text-dark">{{ s.expiringIn7Days.batchCount }} batches</div>
+            <small class="text-muted">{{ s.expiringIn7Days.medicineCount }} meds · ₹{{ s.expiringIn7Days.valueAtPurchaseRate | number: '1.2-2' }}</small>
+          </div>
+        </button>
+      </div>
+      <div class="col-6 col-md-6 col-xl">
+        <button type="button" class="card h-100 w-100 text-start border-warning-subtle p-0 btn btn-link text-decoration-none"
+          (click)="pickBucket('ExpiringSoon', 30)">
+          <div class="card-body py-2 px-3">
+            <small class="text-muted fw-medium d-block">Expiring in 30d</small>
+            <div class="fs-5 fw-semibold text-dark">{{ s.expiringIn30Days.batchCount }} batches</div>
+            <small class="text-muted">{{ s.expiringIn30Days.medicineCount }} meds · ₹{{ s.expiringIn30Days.valueAtPurchaseRate | number: '1.2-2' }}</small>
+          </div>
+        </button>
+      </div>
+      <div class="col-12 col-md-6 col-xl">
+        <button type="button" class="card h-100 w-100 text-start border-info-subtle p-0 btn btn-link text-decoration-none"
+          (click)="pickBucket('ExpiringSoon', s.upcomingDays)">
+          <div class="card-body py-2 px-3">
+            <small class="text-primary fw-medium d-block">Expiring in {{ s.upcomingDays }}d</small>
+            <div class="fs-5 fw-semibold text-dark">{{ s.expiringInUpcomingDays.batchCount }} batches</div>
+            <small class="text-muted">{{ s.expiringInUpcomingDays.medicineCount }} meds · ₹{{ s.expiringInUpcomingDays.valueAtPurchaseRate | number: '1.2-2' }}</small>
+          </div>
+        </button>
+      </div>
+    </div>
+  }
+
+  <!-- Mode tabs -->
+  <ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto">
+    <li class="nav-item">
+      <button type="button" class="nav-link text-nowrap" [class.active]="mode() === 'ExpiringAndRecentlyExpired'" (click)="setMode('ExpiringAndRecentlyExpired')">
+        Expiring &amp; recently expired
+      </button>
+    </li>
+    <li class="nav-item">
+      <button type="button" class="nav-link text-nowrap" [class.active]="mode() === 'RecentlyExpired'" (click)="setMode('RecentlyExpired')">
+        Recently expired
+      </button>
+    </li>
+    <li class="nav-item">
+      <button type="button" class="nav-link text-nowrap" [class.active]="mode() === 'ExpiringSoon'" (click)="setMode('ExpiringSoon')">
+        Expiring soon
+      </button>
+    </li>
+    <li class="nav-item">
+      <button type="button" class="nav-link text-nowrap" [class.active]="mode() === 'AllExpired'" (click)="setMode('AllExpired')">
+        All expired
+      </button>
+    </li>
+    <li class="nav-item">
+      <button type="button" class="nav-link text-nowrap" [class.active]="mode() === 'All'" (click)="setMode('All')">
+        All batches
+      </button>
+    </li>
+  </ul>
+
+  <!-- Filters -->
+  <form class="row g-2 mb-3 align-items-end" (submit)="$event.preventDefault(); reloadAll()">
+    <div class="col-12 col-sm-6 col-lg-3">
+      <label class="form-label form-label-sm mb-1" for="exp-loc">Location</label>
+      <select id="exp-loc" class="form-select form-select-sm" [value]="locationId() ?? ''" (change)="onLocationChange($any($event.target).value)">
+        <option value="">All accessible locations</option>
+        @for (l of ctx.locations(); track l.id) {
+          <option [value]="l.id" [selected]="l.id === locationId()">{{ l.name }}</option>
+        }
+      </select>
+    </div>
+    <div class="col-12 col-sm-6 col-lg-3">
+      <label class="form-label form-label-sm mb-1" for="exp-term">Search</label>
+      <input id="exp-term" type="search" class="form-control form-control-sm" placeholder="Medicine, generic, SKU or batch"
+        [value]="term()" (input)="term.set($any($event.target).value)" />
+    </div>
+    <div class="col-6 col-sm-3 col-lg-2">
+      <label class="form-label form-label-sm mb-1" for="exp-past">Past days</label>
+      <input id="exp-past" type="number" class="form-control form-control-sm" min="1" max="3650" [value]="pastDays()"
+        (change)="pastDays.set(+$any($event.target).value || 30)" />
+    </div>
+    <div class="col-6 col-sm-3 col-lg-2">
+      <label class="form-label form-label-sm mb-1" for="exp-up">Upcoming days</label>
+      <input id="exp-up" type="number" class="form-control form-control-sm" min="1" max="3650" [value]="upcomingDays()"
+        (change)="upcomingDays.set(+$any($event.target).value || 90)" />
+    </div>
+    <div class="col-6 col-sm-3 col-lg-1">
+      <div class="form-check mb-1">
+        <input id="exp-zero" type="checkbox" class="form-check-input" [checked]="includeOutOfStock()"
+          (change)="includeOutOfStock.set($any($event.target).checked); list.load(1)" />
+        <label class="form-check-label small" for="exp-zero">0 stock</label>
+      </div>
+    </div>
+    <div class="col-6 col-sm-3 col-lg-1 d-grid">
+      <button type="submit" class="btn btn-sm btn-primary">Search</button>
+    </div>
+  </form>
+
+  <!-- Quick status adjustment -->
+  @if (adjusting(); as a) {
+    <div class="card mb-3 border-primary">
+      <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <span>
+          Update batch status: <strong>{{ a.batch.medicineName }}</strong> · Batch {{ a.batch.batchNumber }} ({{ a.batch.locationName }})
+        </span>
+        <small class="text-muted">Current: {{ a.batch.batchStatus }}</small>
+      </div>
+      <div class="card-body">
+        <form (ngSubmit)="saveStatusAdjustment()" #adjForm="ngForm">
+          <fieldset [disabled]="adjustSaving()">
+            <app-pharmacy-error-alert [error]="adjustError()"></app-pharmacy-error-alert>
+            <div class="row g-3">
+              <div class="col-12 col-md-4">
+                <label class="form-label" for="exp-adj-status">New status</label>
+                <select id="exp-adj-status" class="form-select" name="newStatus" [(ngModel)]="a.newStatus">
+                  @for (s of batchStatuses; track s) { <option [value]="s">{{ s }}</option> }
+                </select>
+              </div>
+              <div class="col-12 col-md-8">
+                <label class="form-label" for="exp-adj-reason">Reason <span class="text-danger">*</span></label>
+                <input id="exp-adj-reason" class="form-control" name="reason" required maxlength="500" [(ngModel)]="a.reason" />
+              </div>
+            </div>
+            <div class="d-flex gap-2 mt-3">
+              <button type="submit" class="btn btn-primary btn-sm" [disabled]="adjForm.invalid || adjustSaving()">
+                @if (adjustSaving()) { <span class="spinner-border spinner-border-sm me-1" role="status"></span> }
+                Update status
+              </button>
+              <button type="button" class="btn btn-outline-secondary btn-sm" (click)="adjusting.set(null)">Cancel</button>
+            </div>
+          </fieldset>
+        </form>
+      </div>
+    </div>
+  }
+
+  <!-- Batches table -->
+  <div class="card">
+    <app-pharmacy-list-state [list]="list" empty="No batches match these expiry filters.">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Medicine</th>
+              <th scope="col">Location</th>
+              <th scope="col">Batch</th>
+              <th scope="col">Expiry</th>
+              <th scope="col" class="text-end">Available</th>
+              <th scope="col" class="text-end">Quarantined</th>
+              <th scope="col" class="text-end">Value (cost / sale)</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (b of list.items(); track b.batchId) {
+              <tr>
+                <td>
+                  <a [routerLink]="['/pharmacy/medicines', b.medicineId, 'history']" class="fw-medium">{{ b.medicineName }}</a>
+                  @if (b.strength) { <span> {{ b.strength }}</span> }
+                  @if (b.genericName) { <small class="text-muted d-block">{{ b.genericName }}</small> }
+                </td>
+                <td>{{ b.locationName }}</td>
+                <td>{{ b.batchNumber }}</td>
+                <td class="text-nowrap">
+                  <div [class.text-danger]="b.daysToExpiry < 0">{{ b.expiryDate | date: 'dd MMM yyyy' }}</div>
+                  <span class="badge" [class]="badge(b.expiryState)">{{ expiryBadgeText(b.daysToExpiry) }}</span>
+                </td>
+                <td class="text-end text-nowrap">
+                  <div class="fw-medium">{{ b.availableQtyBaseUnits | number: '1.0-3' }} {{ b.baseUnit }}</div>
+                  @if (b.packDisplay) { <small class="text-muted">{{ b.packDisplay }}</small> }
+                </td>
+                <td class="text-end">{{ b.quarantinedQtyBaseUnits | number: '1.0-3' }}</td>
+                <td class="text-end text-nowrap">
+                  <div>₹{{ b.stockValueAtPurchaseRate | number: '1.2-2' }}</div>
+                  <small class="text-muted">Sale: ₹{{ b.stockValueAtSaleRate | number: '1.2-2' }}</small>
+                </td>
+                <td>
+                  <span class="badge" [class]="badge(b.batchStatus)">{{ b.batchStatus }}</span>
+                  @if (!b.isSellable && b.nonSellableReason && b.nonSellableReason !== b.batchStatus) {
+                    <span class="badge bg-secondary ms-1">{{ b.nonSellableReason }}</span>
+                  }
+                </td>
+                <td class="text-end text-nowrap">
+                  <a [routerLink]="['/pharmacy/medicines', b.medicineId, 'history']" class="btn btn-sm btn-outline-secondary me-1">360°</a>
+                  @if (access.can('Pharmacy.Inventory.Adjust')) {
+                    <button type="button" class="btn btn-sm btn-outline-primary" (click)="openStatusAdjust(b)">Adjust status</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-pharmacy-list-state>
+  </div>
+</div>

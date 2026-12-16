@@ -51,17 +51,29 @@ describe('ClinicalFormPackageService', () => {
         id: 'silver',
         name: 'Silver',
         price: 2500,
+        sittings: 4,
         description: null,
         isActive: true,
         treatments: [{ key: 'treatmentPlan.planOptions:medicalManagement', label: 'Medical Management' }],
       },
     ];
+    const sittings = [
+      {
+        id: 'prp-sitting',
+        name: 'PRP Single Sitting',
+        price: 1500,
+        sittings: 2,
+        description: 'Per sitting charge',
+        isActive: true,
+        treatments: [{ key: 'treatmentPlan.planOptions:prpGfc', label: 'PRP / GFC' }],
+      },
+    ];
 
-    service.saveFormPackageConfig('t-1', tiers).subscribe();
+    service.saveFormPackageConfig('t-1', tiers, sittings).subscribe();
     const saveReq = http.expectOne((r) => r.url.endsWith('/ClinicalFormPackageAPI/saveFormPackageConfig/t-1'));
     expect(saveReq.request.method).toBe('PUT');
-    expect(saveReq.request.body).toEqual({ packages: tiers });
-    saveReq.flush({ isSuccess: true, message: 'ok', data: { templateId: 't-1', packages: tiers } });
+    expect(saveReq.request.body).toEqual({ packages: tiers, sittings });
+    saveReq.flush({ isSuccess: true, message: 'ok', data: { templateId: 't-1', packages: tiers, sittings } });
 
     service.setHospitalPermission('hosp-1', true, 'Apollo').subscribe();
     const permReq = http.expectOne((r) => r.url.endsWith('/ClinicalFormPackageAPI/setHospitalPermission'));
@@ -161,5 +173,70 @@ describe('ClinicalFormPackageService', () => {
     http.expectOne((r) => r.url.endsWith('/saveMyFormPackageConfig/hair-form')).flush({}, { status: 404, statusText: 'Not Found' });
     expect(resetView.isOverridden).toBeFalse();
     expect(resetView.effectivePackages.length).toBe(2);
+  });
+
+  it('hides local fallback flag when live API succeeds and sends null clear payload', () => {
+    service.getFormPackageConfigs().subscribe();
+    http.expectOne((r) => r.url.endsWith('/getFormPackageConfigs')).flush({}, { status: 404, statusText: 'Not Found' });
+    expect(service.usingLocalFallback()).toBeTrue();
+
+    service.getFormPackageConfigs().subscribe();
+    http.expectOne((r) => r.url.endsWith('/getFormPackageConfigs')).flush({ isSuccess: true, message: 'ok', data: [] });
+    expect(service.usingLocalFallback()).toBeFalse();
+
+    service.setSubmissionPackage('sub-1', 't-1', null).subscribe();
+    const clearReq = http.expectOne((r) => r.url.endsWith('/ClinicalFormPackageAPI/setSubmissionPackage/sub-1'));
+    expect(clearReq.request.method).toBe('PUT');
+    expect(clearReq.request.body).toEqual({ templateId: 't-1', packageId: null, treatments: [] });
+    clearReq.flush({ isSuccess: true, message: 'ok', data: null });
+  });
+
+  it('saves per-sitting options in local fallback and calculates total price from sitting count', () => {
+    const sitting = {
+      id: 'prp-sitting',
+      name: 'PRP Single Sitting',
+      price: 1500,
+      sittings: 2,
+      description: 'Per sitting',
+      isActive: true,
+      treatments: [{ key: 'treatmentPlan.planOptions:prpGfc', label: 'PRP / GFC' }],
+    };
+
+    service.saveFormPackageConfig('hair-form', [], [sitting]).subscribe();
+    http.expectOne((r) => r.url.endsWith('/saveFormPackageConfig/hair-form')).flush({}, { status: 404, statusText: 'Not Found' });
+
+    let overview: any;
+    service.getMyHospitalFormPackages().subscribe((res) => (overview = res));
+    http.expectOne((r) => r.url.endsWith('/getMyHospitalFormPackages')).flush({}, { status: 404, statusText: 'Not Found' });
+    expect(overview.configs[0].effectiveSittings.length).toBe(1);
+    expect(overview.configs[0].effectiveSittings[0].name).toBe('PRP Single Sitting');
+    expect(overview.configs[0].effectiveSittings[0].sittings).toBe(2);
+
+    // Defaults to sitting.sittings (2 * 1500 = 3000) when count omitted
+    let defaultSel: any;
+    service
+      .setSubmissionPackage('sub-8', 'hair-form', sitting, {
+        pricingMode: 'sitting',
+      })
+      .subscribe((res) => (defaultSel = res));
+    http.expectOne((r) => r.url.endsWith('/setSubmissionPackage/sub-8')).flush({}, { status: 404, statusText: 'Not Found' });
+    expect(defaultSel.sittings).toBe(2);
+    expect(defaultSel.perSittingPrice).toBe(1500);
+    expect(defaultSel.price).toBe(3000);
+
+    let sel: any;
+    service
+      .setSubmissionPackage('sub-9', 'hair-form', sitting, {
+        pricingMode: 'sitting',
+        sittings: 3,
+        perSittingPrice: 1500,
+      })
+      .subscribe((res) => (sel = res));
+    http.expectOne((r) => r.url.endsWith('/setSubmissionPackage/sub-9')).flush({}, { status: 404, statusText: 'Not Found' });
+
+    expect(sel.pricingMode).toBe('sitting');
+    expect(sel.sittings).toBe(3);
+    expect(sel.perSittingPrice).toBe(1500);
+    expect(sel.price).toBe(4500);
   });
 });

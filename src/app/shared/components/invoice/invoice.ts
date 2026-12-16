@@ -18,6 +18,8 @@ interface InvoiceData {
   doctorName: string;
   doctorFee: number;
   labTestFee: number;
+  sittingFee?: number;
+  sittingDescription?: string | null;
   totalPayment: number;
   paidAmount: number;
   remainingAmount: number;
@@ -231,7 +233,8 @@ export class Invoice implements OnInit {
         inv.totalPayment.toString().includes(search) ||
         inv.patientName.toLowerCase().includes(search) ||
         inv.doctorName.toLowerCase().includes(search) ||
-        inv.paymentStatus.toLowerCase().includes(search)
+        inv.paymentStatus.toLowerCase().includes(search) ||
+        (inv.sittingDescription ?? '').toLowerCase().includes(search)
       );
     }
     this.currentPage = 1;

@@ -48,10 +48,32 @@ export type BillPaymentStatus = 'Unpaid' | 'Partial' | 'Paid';
 export type PaymentStatus = 'Received' | 'Reversed';
 export type StockDisposition = 'ReturnToSaleable' | 'Quarantine' | 'Dispose';
 export type AdjustmentType = 'Quantity' | 'Status';
+export type ExpiryFilterMode =
+  | 'ExpiringAndRecentlyExpired'
+  | 'RecentlyExpired'
+  | 'AllExpired'
+  | 'ExpiringSoon'
+  | 'All';
+export type ExpiryState = 'EXPIRED' | 'EXPIRES_TODAY' | 'EXPIRING_SOON' | 'IN_DATE';
+export type MedicineHistoryEventType =
+  | 'Purchase'
+  | 'Sale'
+  | 'SaleCancellation'
+  | 'Refund'
+  | 'Adjustment'
+  | 'StatusChange';
 
 export const BATCH_STATUSES: BatchStatus[] = ['Saleable', 'Quarantined', 'Damaged', 'Recalled', 'Blocked', 'Inactive'];
 export const MOVEMENT_TYPES: StockMovementType[] = ['PurchaseReceipt', 'Sale', 'SaleCancellation', 'RefundReturn', 'Adjustment', 'StatusChange'];
 export const PAYMENT_MODES = ['CASH', 'CARD', 'UPI', 'NETBANKING', 'CHEQUE', 'WALLET', 'OTHER'] as const;
+export const MEDICINE_HISTORY_EVENT_TYPES: MedicineHistoryEventType[] = [
+  'Purchase',
+  'Sale',
+  'SaleCancellation',
+  'Refund',
+  'Adjustment',
+  'StatusChange',
+];
 
 export const DISPOSITION_LABELS: Record<StockDisposition, string> = {
   ReturnToSaleable: 'Return to saleable stock',
@@ -187,6 +209,7 @@ export interface Supplier {
   city?: string | null;
   state?: string | null;
   postalCode?: string | null;
+  scheme?: string | null;
   isActive: boolean;
 }
 
@@ -220,8 +243,15 @@ export interface PurchaseSaveRequest {
   supplierId: number;
   supplierInvoiceNumber?: string | null;
   invoiceDate?: string | null;
+  scheme?: string | null;
+  updateSupplierScheme?: boolean;
   notes?: string | null;
   items: PurchaseItemRequest[];
+}
+
+export interface PurchaseSchemeRequest {
+  scheme?: string | null;
+  updateSupplierScheme?: boolean;
 }
 
 export interface PurchaseItem {
@@ -252,29 +282,34 @@ export interface Purchase {
   id: number;
   purchaseNumber: string;
   pharmacyLocationId: number;
+  locationName?: string | null;
   supplierId: number;
   supplierName: string;
+  supplierScheme?: string | null;
   supplierInvoiceNumber?: string | null;
   invoiceDate: string;
   status: PurchaseStatus;
   subTotal: number;
   taxTotal: number;
   grandTotal: number;
+  scheme?: string | null;
   notes?: string | null;
   createdAt: string;
   receivedAt?: string | null;
   receivedBy?: string | null;
-  /** Present on the details endpoint only. */
+  /** Present on the details endpoint or when includeItems=true. */
   items?: PurchaseItem[];
 }
 
 export interface PurchaseListQuery extends PageQuery {
   locationId?: number | null;
   supplierId?: number | null;
+  medicineId?: number | null;
   status?: PurchaseStatus | null;
   from?: string | null;
   to?: string | null;
   term?: string;
+  includeItems?: boolean;
 }
 
 // ------------------------------------------------------------------ inventory
@@ -505,6 +540,7 @@ export interface Bill extends BillTotals {
   id: number;
   billNumber: string;
   pharmacyLocationId: number;
+  locationName?: string | null;
   patientId?: string | null;
   customerName?: string | null;
   customerPhone?: string | null;
@@ -522,7 +558,7 @@ export interface Bill extends BillTotals {
   cancellationReason?: string | null;
   /** True when the response repeats an earlier bill because the idempotency key was reused. */
   idempotentReplay: boolean;
-  /** Present on the details endpoints only. */
+  /** Present on the details endpoint or when includeDetails=true. */
   items?: BillItem[];
   payments?: BillPayment[];
 }
@@ -530,10 +566,16 @@ export interface Bill extends BillTotals {
 export interface BillListQuery extends PageQuery {
   locationId?: number | null;
   status?: BillStatus | null;
+  paymentStatus?: BillPaymentStatus | null;
+  paymentMode?: string | null;
+  medicineId?: number | null;
+  batchId?: number | null;
   patientId?: string | null;
+  createdBy?: string | null;
   term?: string;
   from?: string | null;
   to?: string | null;
+  includeDetails?: boolean;
 }
 
 export interface CancelBillRequest {
@@ -578,6 +620,7 @@ export interface Refund {
   billId: number;
   billNumber: string;
   pharmacyLocationId: number;
+  locationName?: string | null;
   reason: string;
   refundMode: string;
   refundReference?: string | null;
@@ -585,15 +628,18 @@ export interface Refund {
   createdAt: string;
   createdBy: string;
   idempotentReplay: boolean;
-  /** Present on the details endpoint only. */
+  /** Present on the details endpoint or when includeItems=true. */
   items?: RefundItem[];
 }
 
 export interface RefundListQuery extends PageQuery {
   locationId?: number | null;
   billId?: number | null;
+  medicineId?: number | null;
+  term?: string;
   from?: string | null;
   to?: string | null;
+  includeItems?: boolean;
 }
 
 // ------------------------------------------------------------------ reports
@@ -619,6 +665,331 @@ export interface StockValuation {
   sellableValueAtPurchaseRate: number;
   sellableValueAtSaleRate: number;
   nonSellableValueAtPurchaseRate: number;
+}
+
+// ------------------------------------------------------------------ expiry & medicine 360 & dashboard
+
+export interface ExpiryQuery extends PageQuery {
+  locationId?: number | null;
+  medicineId?: number | null;
+  mode?: ExpiryFilterMode;
+  pastDays?: number;
+  upcomingDays?: number;
+  includeOutOfStock?: boolean;
+  term?: string;
+}
+
+export interface ExpiryBatch {
+  batchId: number;
+  medicineId: number;
+  medicineName: string;
+  genericName?: string | null;
+  brandName?: string | null;
+  strength?: string | null;
+  dosageForm?: string | null;
+  baseUnit: string;
+  pharmacyLocationId: number;
+  locationName: string;
+  batchNumber: string;
+  expiryDate: string;
+  daysToExpiry: number;
+  expiryState: ExpiryState;
+  batchStatus: BatchStatus;
+  isSellable: boolean;
+  nonSellableReason?: string | null;
+  receivedQtyBaseUnits: number;
+  availableQtyBaseUnits: number;
+  quarantinedQtyBaseUnits: number;
+  packUnitName?: string | null;
+  packSizeBaseUnits?: number | null;
+  packDisplay?: string | null;
+  purchaseRate: number;
+  mrp: number;
+  saleRate: number;
+  stockValueAtPurchaseRate: number;
+  stockValueAtSaleRate: number;
+  stockValueAtMrp: number;
+}
+
+export interface ExpiryBucketSummary {
+  batchCount: number;
+  medicineCount: number;
+  totalAvailableQtyBaseUnits: number;
+  totalQuarantinedQtyBaseUnits: number;
+  valueAtPurchaseRate: number;
+  valueAtSaleRate: number;
+  valueAtMrp: number;
+}
+
+export interface ExpirySummary {
+  asOfDate: string;
+  locationId?: number | null;
+  pastDays: number;
+  upcomingDays: number;
+  allExpired: ExpiryBucketSummary;
+  recentlyExpired: ExpiryBucketSummary;
+  expiringIn7Days: ExpiryBucketSummary;
+  expiringIn30Days: ExpiryBucketSummary;
+  expiringInUpcomingDays: ExpiryBucketSummary;
+}
+
+export interface MedicineSalesQuery extends PageQuery {
+  locationId?: number | null;
+  medicineId?: number | null;
+  batchId?: number | null;
+  patientId?: string | null;
+  billStatus?: BillStatus | null;
+  paymentStatus?: BillPaymentStatus | null;
+  includeCancelled?: boolean;
+  from?: string | null;
+  to?: string | null;
+  term?: string;
+}
+
+export interface MedicineSaleHistory {
+  billItemId: number;
+  billId: number;
+  billNumber: string;
+  billDate: string;
+  lineNumber: number;
+  billStatus: BillStatus;
+  paymentStatus: BillPaymentStatus;
+  pharmacyLocationId: number;
+  locationName: string;
+  medicineId: number;
+  medicineName: string;
+  genericName?: string | null;
+  brandName?: string | null;
+  baseUnit: string;
+  batchId: number;
+  batchNumber: string;
+  expiryDate: string;
+  unitId: number;
+  unitName: string;
+  baseUnitsPerUnit: number;
+  quantity: number;
+  quantityBaseUnits: number;
+  ratePerBaseUnit: number;
+  mrpPerBaseUnit: number;
+  grossAmount: number;
+  discountPercent: number;
+  discountAmount: number;
+  taxPercent: number;
+  taxableAmount: number;
+  taxAmount: number;
+  lineTotal: number;
+  refundedQtyBaseUnits: number;
+  refundedAmount: number;
+  netQuantityBaseUnits: number;
+  netAmount: number;
+  patientId?: string | null;
+  customerName?: string | null;
+  customerPhone?: string | null;
+  prescriptionReference?: string | null;
+  soldBy: string;
+}
+
+export interface MedicineSalesBreakdown {
+  medicineId: number;
+  medicineName: string;
+  genericName?: string | null;
+  baseUnit: string;
+  billCount: number;
+  soldQtyBaseUnits: number;
+  refundedQtyBaseUnits: number;
+  netQtyBaseUnits: number;
+  grossSales: number;
+  refundedAmount: number;
+  netSales: number;
+  lastSoldAt?: string | null;
+}
+
+export interface LocationSalesBreakdown {
+  locationId: number;
+  locationName: string;
+  billCount: number;
+  soldQtyBaseUnits: number;
+  grossSales: number;
+  refundedAmount: number;
+  netSales: number;
+}
+
+export interface DailySalesBreakdown {
+  date: string;
+  billCount: number;
+  soldQtyBaseUnits: number;
+  grossSales: number;
+  refundedAmount: number;
+  netSales: number;
+}
+
+export interface MedicineSalesSummary {
+  from: string;
+  to: string;
+  locationId?: number | null;
+  medicineId?: number | null;
+  totalBills: number;
+  totalLinesSold: number;
+  totalQuantityBaseUnits: number;
+  totalGrossAmount: number;
+  totalDiscountAmount: number;
+  totalTaxAmount: number;
+  totalGrossSales: number;
+  totalRefundedAmount: number;
+  totalNetSales: number;
+  byMedicine: MedicineSalesBreakdown[];
+  byLocation: LocationSalesBreakdown[];
+  byDate: DailySalesBreakdown[];
+}
+
+export interface MedicineHistoryQuery extends PageQuery {
+  locationId?: number | null;
+  batchId?: number | null;
+  eventType?: MedicineHistoryEventType | null;
+  from?: string | null;
+  to?: string | null;
+  term?: string;
+}
+
+export interface MedicineHistoryEvent {
+  occurredAt: string;
+  eventType: MedicineHistoryEventType;
+  pharmacyLocationId: number;
+  locationName: string;
+  medicineId: number;
+  medicineName: string;
+  baseUnit: string;
+  batchId: number;
+  batchNumber: string;
+  expiryDate?: string | null;
+  quantityBaseUnits: number;
+  unitName?: string | null;
+  unitQuantity?: number | null;
+  balanceAfterBaseUnits?: number | null;
+  ratePerBaseUnit?: number | null;
+  mrpPerBaseUnit?: number | null;
+  discountAmount?: number | null;
+  taxAmount?: number | null;
+  amount?: number | null;
+  referenceType: string;
+  referenceId: number;
+  referenceNumber?: string | null;
+  relatedReferenceNumber?: string | null;
+  partyType: 'Supplier' | 'Patient' | 'WalkIn' | 'Internal';
+  partyId?: string | null;
+  partyName?: string | null;
+  partyPhone?: string | null;
+  prescriptionReference?: string | null;
+  documentStatus?: string | null;
+  paymentStatus?: string | null;
+  stockDisposition?: string | null;
+  actorUserId: string;
+  reason?: string | null;
+}
+
+export interface MedicineLocationStock {
+  locationId: number;
+  locationName: string;
+  isActive: boolean;
+  onHandBaseUnits: number;
+  sellableBaseUnits: number;
+  nonSellableBaseUnits: number;
+  quarantinedBaseUnits: number;
+  activeBatchCount: number;
+  expiredBatchCount: number;
+  nextExpiryDate?: string | null;
+}
+
+export interface MedicineOverview {
+  medicine: Medicine;
+  locationId?: number | null;
+  from?: string | null;
+  to?: string | null;
+  stock: {
+    totalOnHandBaseUnits: number;
+    totalSellableBaseUnits: number;
+    totalNonSellableBaseUnits: number;
+    totalQuarantinedBaseUnits: number;
+    nextExpiryDate?: string | null;
+    stockValueAtPurchaseRate: number;
+    stockValueAtSaleRate: number;
+    byLocation: MedicineLocationStock[];
+  };
+  activity: {
+    purchaseCount: number;
+    purchasedQtyBaseUnits: number;
+    freeQtyBaseUnits: number;
+    totalPurchaseAmount: number;
+    lastPurchasedAt?: string | null;
+    billCount: number;
+    cancelledBillCount: number;
+    soldQtyBaseUnits: number;
+    cancelledQtyBaseUnits: number;
+    totalGrossSales: number;
+    totalDiscountAmount: number;
+    totalTaxAmount: number;
+    totalNetSales: number;
+    lastSoldAt?: string | null;
+    refundCount: number;
+    refundedQtyBaseUnits: number;
+    totalRefundedAmount: number;
+    lastRefundedAt?: string | null;
+    adjustmentCount: number;
+    netAdjustedQtyBaseUnits: number;
+    estimatedCostOfSoldGoods: number;
+    estimatedGrossProfit: number;
+  };
+}
+
+export interface PharmacyDashboardQuery {
+  locationId?: number | null;
+  from?: string | null;
+  to?: string | null;
+  nearExpiryDays?: number;
+  recentExpiredDays?: number;
+}
+
+export interface PharmacyDashboard {
+  asOfUtc: string;
+  businessDate: string;
+  from: string;
+  to: string;
+  locationId?: number | null;
+  locations: PharmacyLocation[];
+  catalog: {
+    totalMedicines: number;
+    activeMedicines: number;
+    activeSuppliers: number;
+    totalAccessibleLocations: number;
+    activeAccessibleLocations: number;
+  };
+  stockHealth: {
+    onHandValueAtPurchaseRate: number;
+    sellableValueAtPurchaseRate: number;
+    sellableValueAtSaleRate: number;
+    nonSellableValueAtPurchaseRate: number;
+    lowStockMedicineCount: number;
+    outOfStockMedicineCount: number;
+    expiredBatchCount: number;
+    recentlyExpiredBatchCount: number;
+    nearExpiryBatchCount: number;
+    expiredStockValueAtPurchaseRate: number;
+    nearExpiryStockValueAtPurchaseRate: number;
+  };
+  sales: SalesSummary;
+  purchases: {
+    draftCount: number;
+    receivedCount: number;
+    cancelledCount: number;
+    receivedGrandTotal: number;
+  };
+  refunds: {
+    refundCount: number;
+    totalRefundAmount: number;
+  };
+  topSellingMedicines: MedicineSalesBreakdown[];
+  recentBills: Bill[];
+  urgentExpiryBatches: ExpiryBatch[];
 }
 
 // ------------------------------------------------------------------ permissions

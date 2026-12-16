@@ -39,8 +39,10 @@
 
     <app-clinical-form-package-selector
       [packages]="packages()"
+      [sittings]="sittings()"
       [selectedPackageId]="selectedPackageId()"
-      (selectPackage)="onSelectPackage($event)"
+      [selectedSnapshot]="selectedSnapshot()"
+      (selectPricing)="onSelectPricing($event)"
     ></app-clinical-form-package-selector>
 
     <app-clinical-form-renderer [definition]="f.definition" [sectionAccess]="f.sections" (modelReady)="onModelReady($event)" />

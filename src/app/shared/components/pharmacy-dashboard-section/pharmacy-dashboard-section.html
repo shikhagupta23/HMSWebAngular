@@ -1,0 +1,331 @@
+@if (eligible()) {
+  <section class="pharmacy-dash-section">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div>
+        <h5 class="mb-0 fw-bold">
+          <i class="fa-solid fa-prescription-bottle-medical text-primary me-2"></i>Pharmacy Overview
+        </h5>
+        <small class="text-muted">
+          {{ period() === 'today' ? "Today's pharmacy sales, stock & expiry summary" : 'Pharmacy activity (last 30 days / selected range) & stock health' }}
+        </small>
+      </div>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        @if (access.can('Pharmacy.Billing.Create') && ctx.locationId()) {
+          <a routerLink="/pharmacy/billing/new" class="btn btn-primary btn-sm">
+            <i class="fa-solid fa-plus me-1"></i> New sale
+          </a>
+        }
+        @if (access.canAny('Pharmacy.Inventory.View', 'Pharmacy.Reports.View')) {
+          <a routerLink="/pharmacy/expiry" class="btn btn-outline-warning btn-sm">
+            <i class="fa-solid fa-calendar-xmark me-1"></i> Expiry monitor
+          </a>
+        }
+        @if (access.canAny('Pharmacy.Reports.View', 'Pharmacy.Billing.View')) {
+          <a routerLink="/pharmacy/reports/medicine-sales" class="btn btn-outline-primary btn-sm">
+            <i class="fa-solid fa-chart-column me-1"></i> Medicine sales
+          </a>
+        }
+      </div>
+    </div>
+
+    <!-- Compact filter bar -->
+    <div class="mp-card p-2 mb-3">
+      <form class="row g-2 align-items-end" (submit)="$event.preventDefault(); loadDashboard()">
+        <div class="col-12 col-sm-6 col-lg-4">
+          <label class="form-label form-label-sm mb-1" for="pd-loc">Location</label>
+          <select id="pd-loc" class="form-select form-select-sm" [value]="locationId() ?? ''" (change)="onLocationChange($any($event.target).value)">
+            <option value="">All accessible locations</option>
+            @for (l of ctx.locations(); track l.id) {
+              <option [value]="l.id" [selected]="l.id === locationId()">{{ l.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-6 col-sm-3 col-lg-2">
+          <label class="form-label form-label-sm mb-1" for="pd-from">From</label>
+          <input id="pd-from" type="date" class="form-control form-control-sm" [value]="from()" (change)="from.set($any($event.target).value)" />
+        </div>
+        <div class="col-6 col-sm-3 col-lg-2">
+          <label class="form-label form-label-sm mb-1" for="pd-to">To</label>
+          <input id="pd-to" type="date" class="form-control form-control-sm" [value]="to()" (change)="to.set($any($event.target).value)" />
+        </div>
+        <div class="col-6 col-sm-6 col-lg-2">
+          <label class="form-label form-label-sm mb-1" for="pd-near">Near expiry</label>
+          <select id="pd-near" class="form-select form-select-sm" [value]="nearExpiryDays()" (change)="nearExpiryDays.set(+$any($event.target).value); loadDashboard()">
+            @for (d of [30, 60, 90, 180]; track d) { <option [value]="d" [selected]="d === nearExpiryDays()">{{ d }} days</option> }
+          </select>
+        </div>
+        <div class="col-6 col-sm-6 col-lg-2 d-grid">
+          <button type="submit" class="btn btn-sm btn-outline-primary" [disabled]="loading()">
+            @if (loading()) { <span class="spinner-border spinner-border-sm me-1" role="status"></span> }
+            Refresh
+          </button>
+        </div>
+      </form>
+    </div>
+
+    @if (error(); as e) {
+      <div class="alert alert-danger d-flex align-items-center justify-content-between py-2">
+        <span>{{ e.fullMessage }}</span>
+        <button type="button" class="btn btn-sm btn-outline-danger" (click)="loadDashboard()">Retry</button>
+      </div>
+    }
+
+    @if (loading() && !data()) {
+      <div class="mp-card p-4 text-center text-muted">
+        <div class="spinner-border spinner-border-sm me-2" role="status"></div> Loading pharmacy details…
+      </div>
+    } @else if (data(); as d) {
+      <!-- KPI widgets matching main dashboard cards -->
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+          <div class="dashboard-widget-box">
+            <div class="dashboard-content-info">
+              <h6>Pharmacy Net Sales</h6>
+              <h4>₹{{ d.sales.netSales | number: '1.2-2' }}</h4>
+              <small>{{ d.sales.billCount }} bills · {{ d.sales.cancelledBillCount }} cancelled</small>
+            </div>
+            <div class="dashboard-widget-icon">
+              <span class="dash-icon-box"><i class="fa-solid fa-indian-rupee-sign"></i></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+          <div class="dashboard-widget-box">
+            <div class="dashboard-content-info">
+              <h6>Sellable Stock (Sale)</h6>
+              <h4>₹{{ d.stockHealth.sellableValueAtSaleRate | number: '1.2-2' }}</h4>
+              <small>Cost: ₹{{ d.stockHealth.sellableValueAtPurchaseRate | number: '1.2-2' }}</small>
+            </div>
+            <div class="dashboard-widget-icon">
+              <span class="dash-icon-box dash-icon-box--success"><i class="fa-solid fa-boxes-stacked"></i></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+          <div class="dashboard-widget-box">
+            <div class="dashboard-content-info">
+              <h6>Purchases Received</h6>
+              <h4>₹{{ d.purchases.receivedGrandTotal | number: '1.2-2' }}</h4>
+              <small>{{ d.purchases.receivedCount }} received · {{ d.purchases.draftCount }} drafts</small>
+            </div>
+            <div class="dashboard-widget-icon">
+              <span class="dash-icon-box dash-icon-box--info"><i class="fa-solid fa-cart-flatbed"></i></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+          <div class="dashboard-widget-box">
+            <div class="dashboard-content-info">
+              <h6>Pharmacy Refunds</h6>
+              <h4>₹{{ d.refunds.totalRefundAmount | number: '1.2-2' }}</h4>
+              <small>{{ d.refunds.refundCount }} refunds</small>
+            </div>
+            <div class="dashboard-widget-icon">
+              <span class="dash-icon-box"><i class="fa-solid fa-rotate-left"></i></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+          <a routerLink="/pharmacy/inventory" class="dashboard-widget-box is-link">
+            <div class="dashboard-content-info">
+              <h6>Low / Out of Stock</h6>
+              <h4>{{ d.stockHealth.lowStockMedicineCount }} / {{ d.stockHealth.outOfStockMedicineCount }}</h4>
+              <small>Open inventory</small>
+            </div>
+            <div class="dashboard-widget-icon">
+              <span class="dash-icon-box dash-icon-box--warn"><i class="fa-solid fa-triangle-exclamation"></i></span>
+            </div>
+          </a>
+        </div>
+
+        <div class="col-12 col-sm-6 col-md-4 col-xl-2">
+          <a routerLink="/pharmacy/expiry" class="dashboard-widget-box is-link">
+            <div class="dashboard-content-info">
+              <h6>Expiry Alerts</h6>
+              <h4>{{ d.stockHealth.recentlyExpiredBatchCount }} / {{ d.stockHealth.nearExpiryBatchCount }}</h4>
+              <small>Expired / Expiring soon</small>
+            </div>
+            <div class="dashboard-widget-icon">
+              <span class="dash-icon-box dash-icon-box--danger"><i class="fa-solid fa-calendar-xmark"></i></span>
+            </div>
+          </a>
+        </div>
+      </div>
+
+      <!-- Urgent Expiry & Top Selling -->
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-xl-7">
+          <div class="mp-card h-100">
+            <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 border-bottom">
+              <span class="fw-semibold"><i class="fa-solid fa-triangle-exclamation text-warning me-1"></i> Urgent expiry batches</span>
+              <a routerLink="/pharmacy/expiry" class="btn btn-sm btn-outline-primary">View all</a>
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th scope="col">Medicine</th>
+                    <th scope="col">Location</th>
+                    <th scope="col">Batch</th>
+                    <th scope="col">Expiry</th>
+                    <th scope="col" class="text-end">Qty</th>
+                    <th scope="col" class="text-end">Cost value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (b of d.urgentExpiryBatches; track b.batchId) {
+                    <tr>
+                      <td>
+                        <a [routerLink]="['/pharmacy/medicines', b.medicineId, 'history']" class="fw-medium">{{ b.medicineName }}</a>
+                        @if (b.strength) { <small class="text-muted"> {{ b.strength }}</small> }
+                      </td>
+                      <td>{{ b.locationName }}</td>
+                      <td>{{ b.batchNumber }}</td>
+                      <td class="text-nowrap">
+                        {{ b.expiryDate | date: 'dd MMM yyyy' }}
+                        <span class="badge ms-1" [class]="badge(b.expiryState)">{{ expiryLabel(b.daysToExpiry) }}</span>
+                      </td>
+                      <td class="text-end text-nowrap">{{ b.packDisplay || ((b.availableQtyBaseUnits | number: '1.0-3') + ' ' + b.baseUnit) }}</td>
+                      <td class="text-end">₹{{ b.stockValueAtPurchaseRate | number: '1.2-2' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="6" class="text-center text-muted py-3">No urgent expiry batches in this window.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-xl-5">
+          <div class="mp-card h-100">
+            <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 border-bottom">
+              <span class="fw-semibold"><i class="fa-solid fa-fire text-primary me-1"></i> Top selling medicines</span>
+              @if (access.canAny('Pharmacy.Reports.View', 'Pharmacy.Billing.View')) {
+                <a routerLink="/pharmacy/reports/medicine-sales" class="btn btn-sm btn-outline-primary">Full report</a>
+              }
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th scope="col">Medicine</th>
+                    <th scope="col" class="text-end">Net qty</th>
+                    <th scope="col" class="text-end">Bills</th>
+                    <th scope="col" class="text-end">Net sales</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (m of d.topSellingMedicines; track m.medicineId) {
+                    <tr>
+                      <td>
+                        <a [routerLink]="['/pharmacy/medicines', m.medicineId, 'history']" class="fw-medium">{{ m.medicineName }}</a>
+                        @if (m.genericName) { <small class="text-muted d-block">{{ m.genericName }}</small> }
+                      </td>
+                      <td class="text-end text-nowrap">{{ m.netQtyBaseUnits | number: '1.0-3' }} {{ m.baseUnit }}</td>
+                      <td class="text-end">{{ m.billCount }}</td>
+                      <td class="text-end fw-medium">₹{{ m.netSales | number: '1.2-2' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="4" class="text-center text-muted py-3">No sales in this period.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Recent Bills & Collections -->
+      <div class="row g-3">
+        <div class="col-12 col-xl-8">
+          <div class="mp-card h-100">
+            <div class="card-header bg-transparent d-flex flex-wrap justify-content-between align-items-center gap-2 py-2 px-3 border-bottom">
+              <span class="fw-semibold">Recent pharmacy bills</span>
+              @if (access.can('Pharmacy.Billing.View')) {
+                <a routerLink="/pharmacy/billing" class="btn btn-sm btn-outline-primary">All bills</a>
+              }
+            </div>
+            <div class="table-responsive">
+              <table class="table table-sm table-hover align-middle mb-0">
+                <thead>
+                  <tr>
+                    <th scope="col">Bill</th>
+                    <th scope="col">Date</th>
+                    <th scope="col">Location</th>
+                    <th scope="col">Customer</th>
+                    <th scope="col">Status</th>
+                    <th scope="col" class="text-end">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (b of d.recentBills; track b.id) {
+                    <tr>
+                      <td class="fw-medium">
+                        @if (access.can('Pharmacy.Billing.View')) {
+                          <a [routerLink]="['/pharmacy/billing', b.id]">{{ b.billNumber }}</a>
+                        } @else {
+                          {{ b.billNumber }}
+                        }
+                      </td>
+                      <td class="text-nowrap">{{ b.billDate | date: 'dd MMM, h:mm a' }}</td>
+                      <td>{{ b.locationName || '—' }}</td>
+                      <td>{{ b.customerName || 'Walk-in' }}</td>
+                      <td class="text-nowrap">
+                        <span class="badge" [class]="badge(b.status)">{{ b.status }}</span>
+                        <span class="badge ms-1" [class]="badge(b.paymentStatus)">{{ b.paymentStatus }}</span>
+                      </td>
+                      <td class="text-end fw-medium">₹{{ b.grandTotal | number: '1.2-2' }}</td>
+                    </tr>
+                  } @empty {
+                    <tr><td colspan="6" class="text-center text-muted py-3">No recent bills.</td></tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="col-12 col-xl-4">
+          <div class="mp-card h-100">
+            <div class="card-header bg-transparent fw-semibold py-2 px-3 border-bottom">Collections &amp; catalog</div>
+            <div class="p-3">
+              <h6 class="text-muted small text-uppercase mb-2">Payments by mode</h6>
+              <table class="table table-sm mb-3">
+                <tbody>
+                  @for (p of d.sales.paymentsByMode; track p.paymentMode) {
+                    <tr><td>{{ p.paymentMode }}</td><td class="text-end fw-medium">₹{{ p.amount | number: '1.2-2' }}</td></tr>
+                  } @empty {
+                    <tr><td colspan="2" class="text-muted">No collections in this period.</td></tr>
+                  }
+                </tbody>
+              </table>
+
+              <h6 class="text-muted small text-uppercase mb-2">Catalog &amp; stock health</h6>
+              <div class="d-flex justify-content-between py-1 border-bottom small">
+                <span class="text-muted">Active / Total medicines</span>
+                <span class="fw-medium">{{ d.catalog.activeMedicines }} / {{ d.catalog.totalMedicines }}</span>
+              </div>
+              <div class="d-flex justify-content-between py-1 border-bottom small">
+                <span class="text-muted">Active suppliers</span>
+                <span class="fw-medium">{{ d.catalog.activeSuppliers }}</span>
+              </div>
+              <div class="d-flex justify-content-between py-1 border-bottom small">
+                <span class="text-muted">Expired stock value (cost)</span>
+                <span class="fw-medium text-danger">₹{{ d.stockHealth.expiredStockValueAtPurchaseRate | number: '1.2-2' }}</span>
+              </div>
+              <div class="d-flex justify-content-between py-1 small">
+                <span class="text-muted">Near-expiry value (cost)</span>
+                <span class="fw-medium text-warning">₹{{ d.stockHealth.nearExpiryStockValueAtPurchaseRate | number: '1.2-2' }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </section>
+}

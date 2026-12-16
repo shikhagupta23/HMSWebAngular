@@ -6,7 +6,13 @@ import { ClinicalFormsApiService } from '../../services/clinical-forms-api-servi
 import { ClinicalFormPackageService } from '../../services/clinical-form-package.service';
 import { ClinicalFormsError, toClinicalFormsError } from '../../services/clinical-forms-error';
 import { ClinicalFormModel, FormIssue, ValidationMode } from '../../engine/clinical-form-model';
-import { ClinicalFormPackageTier, EffectiveClinicalForm } from '../../models/clinical-forms.models';
+import {
+  ClinicalFormPackageTier,
+  ClinicalFormSittingOption,
+  EffectiveClinicalForm,
+  SubmissionPackageSelection,
+} from '../../models/clinical-forms.models';
+import { PricingSelectionChange } from '../../renderer/clinical-form-package-selector/clinical-form-package-selector';
 
 /**
  * Renders the hospital's effective form (published version + hospital configuration) without saving
@@ -24,7 +30,9 @@ export class ClinicalFormPreview implements OnInit {
 
   readonly form = signal<EffectiveClinicalForm | null>(null);
   readonly packages = signal<ClinicalFormPackageTier[]>([]);
+  readonly sittings = signal<ClinicalFormSittingOption[]>([]);
   readonly selectedPackageId = signal<string | null>(null);
+  readonly selectedSnapshot = signal<SubmissionPackageSelection | null>(null);
   readonly loading = signal(true);
   readonly error = signal<ClinicalFormsError | null>(null);
   readonly issues = signal<FormIssue[] | null>(null);
@@ -48,6 +56,7 @@ export class ClinicalFormPreview implements OnInit {
         this.form.set(form);
         const cfg = (packages?.configs ?? []).find((c) => c.templateId === templateId);
         this.packages.set((cfg?.effectivePackages ?? []).filter((p) => p.isActive));
+        this.sittings.set((cfg?.effectiveSittings ?? []).filter((s) => s.isActive));
         this.loading.set(false);
       },
       error: (error) => {
@@ -57,8 +66,26 @@ export class ClinicalFormPreview implements OnInit {
     });
   }
 
-  onSelectPackage(tier: ClinicalFormPackageTier | null): void {
-    this.selectedPackageId.set(tier?.id ?? null);
+  onSelectPricing(selection: PricingSelectionChange | null): void {
+    if (!selection) {
+      this.selectedPackageId.set(null);
+      this.selectedSnapshot.set(null);
+      return;
+    }
+    const count = selection.sittings ?? (selection.mode === 'package' ? (selection.item as ClinicalFormPackageTier).sittings ?? 1 : 1);
+    const totalPrice = selection.mode === 'sitting' ? selection.item.price * count : selection.item.price;
+    this.selectedPackageId.set(selection.item.id);
+    this.selectedSnapshot.set({
+      submissionId: 'preview',
+      templateId: this.form()?.templateId ?? '',
+      pricingMode: selection.mode,
+      packageId: selection.item.id,
+      packageName: selection.item.name,
+      price: totalPrice,
+      sittings: count,
+      perSittingPrice: selection.mode === 'sitting' ? selection.item.price : null,
+      treatments: selection.item.treatments,
+    });
   }
 
   onModelReady(model: ClinicalFormModel): void {

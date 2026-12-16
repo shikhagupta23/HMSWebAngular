@@ -214,6 +214,33 @@ export class PatientClinicalForms implements OnInit {
     });
   }
 
+  /**
+   * Opens a submitted/amended form while carrying the patient's current follow-up visit appointment
+   * via `visitAppointmentId` so the sitting panel defaults to today's visit without triggering context mismatch.
+   */
+  openForSitting(submission: ClinicalFormSubmissionSummary): void {
+    const visitAppointmentId = this.selectedAppointmentId();
+    this.router.navigate(['/clinical-forms/submissions', submission.id], {
+      queryParams: {
+        patientId: this.patientId(),
+        appointmentId: submission.appointmentId ?? null,
+        ...(visitAppointmentId ? { visitAppointmentId } : {}),
+      },
+    });
+  }
+
+  /** Submitted/amended forms from earlier visits that have a selected package or per-sitting plan. */
+  ongoingOtherVisitPlans(): ClinicalFormSubmissionSummary[] {
+    const appointmentId = this.selectedAppointmentId();
+    if (!appointmentId) return [];
+    return this.submissions().filter(
+      (s) =>
+        (s.status === SubmissionStatus.Submitted || s.status === SubmissionStatus.Amended) &&
+        !sameId(s.appointmentId, appointmentId) &&
+        !!s.selectedPackage?.packageId,
+    );
+  }
+
   private refreshSubmissions(): void {
     this.api.getPatientSubmissions(this.patientId(), { includeVoided: true }).subscribe({
       next: (result) => this.submissions.set(result.dataList ?? []),

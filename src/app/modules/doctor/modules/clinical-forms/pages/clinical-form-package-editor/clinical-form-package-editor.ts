@@ -6,10 +6,11 @@ import { catchError, switchMap } from 'rxjs/operators';
 import { ToastService } from '../../../../../../shared/services/toast-service';
 import {
   ClinicalFormPackageTier,
+  ClinicalFormSittingOption,
   FormDefinition,
   HospitalAvailableClinicalForm,
 } from '../../models/clinical-forms.models';
-import { ClinicalFormsAccessService } from '../../services/clinical-forms-access-service';
+import { SavedFormPricingConfig } from '../../renderer/clinical-form-package-tiers-editor/clinical-form-package-tiers-editor';
 import { ClinicalFormsApiService } from '../../services/clinical-forms-api-service';
 import { ClinicalFormPackageService } from '../../services/clinical-form-package.service';
 import { ClinicalFormsError, toClinicalFormsError } from '../../services/clinical-forms-error';
@@ -22,7 +23,6 @@ import { ClinicalFormsError, toClinicalFormsError } from '../../services/clinica
 export class ClinicalFormPackageEditor implements OnInit {
   private readonly api = inject(ClinicalFormsApiService);
   private readonly pkgService = inject(ClinicalFormPackageService);
-  private readonly accessService = inject(ClinicalFormsAccessService, { optional: true });
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
@@ -30,17 +30,18 @@ export class ClinicalFormPackageEditor implements OnInit {
 
   readonly loading = signal(true);
   readonly loadError = signal<ClinicalFormsError | null>(null);
+  readonly actionError = signal<string | null>(null);
   readonly saving = signal(false);
 
   readonly form = signal<HospitalAvailableClinicalForm | null>(null);
   readonly definition = signal<FormDefinition | null>(null);
   readonly packages = signal<ClinicalFormPackageTier[]>([]);
+  readonly sittings = signal<ClinicalFormSittingOption[]>([]);
   readonly isOverridden = signal(false);
   readonly allowAdminPackageChange = signal(false);
 
-  readonly canManage = computed(
-    () => this.allowAdminPackageChange() || !!this.accessService?.has('ManageFormPackages'),
-  );
+  /** Authoritative SuperAdmin gate from getMyHospitalFormPackages. */
+  readonly canManage = computed(() => this.allowAdminPackageChange());
 
   get templateId(): string {
     return this.route.snapshot.paramMap.get('templateId') ?? '';
@@ -54,6 +55,7 @@ export class ClinicalFormPackageEditor implements OnInit {
     const templateId = this.templateId;
     this.loading.set(true);
     this.loadError.set(null);
+    this.actionError.set(null);
 
     forkJoin({
       forms: this.api.getAvailableForms(),
@@ -93,6 +95,7 @@ export class ClinicalFormPackageEditor implements OnInit {
           this.allowAdminPackageChange.set(!!hospitalPackages?.allowAdminPackageChange);
           const cfg = (hospitalPackages?.configs ?? []).find((c) => c.templateId === templateId);
           this.packages.set(cfg?.effectivePackages ?? []);
+          this.sittings.set(cfg?.effectiveSittings ?? []);
           this.isOverridden.set(!!cfg?.isOverridden);
           this.loading.set(false);
         },
@@ -103,37 +106,64 @@ export class ClinicalFormPackageEditor implements OnInit {
       });
   }
 
-  save(tiers: ClinicalFormPackageTier[]): void {
+  save(payload: SavedFormPricingConfig): void {
     if (!this.canManage() || this.saving()) return;
     this.saving.set(true);
-    this.pkgService.saveMyFormPackageConfig(this.templateId, tiers).subscribe({
+    this.actionError.set(null);
+    this.pkgService.saveMyFormPackageConfig(this.templateId, payload.packages, payload.sittings).subscribe({
       next: (saved) => {
+        this.allowAdminPackageChange.set(!!saved.allowAdminPackageChange);
         this.packages.set(saved.effectivePackages ?? []);
+        this.sittings.set(saved.effectiveSittings ?? payload.sittings);
         this.isOverridden.set(!!saved.isOverridden);
         this.saving.set(false);
-        this.toast.success(`Saved packages for ${this.form()?.formName ?? 'form'}.`);
+        this.toast.success(`Saved packages & sittings for ${this.form()?.formName ?? 'form'}.`);
       },
-      error: (raw) => {
-        this.saving.set(false);
-        this.toast.error(toClinicalFormsError(raw).message);
-      },
+      error: (raw) => this.handleMutationError(raw),
     });
   }
 
   resetToDefault(): void {
     if (!this.canManage() || this.saving()) return;
     this.saving.set(true);
-    this.pkgService.saveMyFormPackageConfig(this.templateId, null).subscribe({
+    this.actionError.set(null);
+    this.pkgService.saveMyFormPackageConfig(this.templateId, null, null).subscribe({
       next: (saved) => {
+        this.allowAdminPackageChange.set(!!saved.allowAdminPackageChange);
         this.packages.set(saved.effectivePackages ?? []);
+        this.sittings.set(saved.effectiveSittings ?? []);
         this.isOverridden.set(!!saved.isOverridden);
         this.saving.set(false);
         this.toast.success(`Restored SuperAdmin default packages for ${this.form()?.formName ?? 'form'}.`);
       },
-      error: (raw) => {
-        this.saving.set(false);
-        this.toast.error(toClinicalFormsError(raw).message);
+      error: (raw) => this.handleMutationError(raw),
+    });
+  }
+
+  private handleMutationError(raw: unknown): void {
+    const err = toClinicalFormsError(raw);
+    this.saving.set(false);
+    const detail = err.errors.length > 0 ? err.errors.map((e) => e.message).join(' ') : err.message;
+    this.actionError.set(detail);
+    this.toast.error(detail);
+    if (err.kind === 'forbidden') {
+      this.allowAdminPackageChange.set(false);
+      this.refreshPackagePermission();
+    }
+  }
+
+  private refreshPackagePermission(): void {
+    this.pkgService.getMyHospitalFormPackages().subscribe({
+      next: (overview) => {
+        this.allowAdminPackageChange.set(!!overview?.allowAdminPackageChange);
+        const cfg = (overview?.configs ?? []).find((c) => c.templateId === this.templateId);
+        if (cfg) {
+          this.packages.set(cfg.effectivePackages ?? []);
+          this.sittings.set(cfg.effectiveSittings ?? []);
+          this.isOverridden.set(!!cfg.isOverridden);
+        }
       },
+      error: () => undefined,
     });
   }
 

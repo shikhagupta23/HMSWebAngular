@@ -142,7 +142,7 @@
                         }
                       </td>
                       <td data-test="packages-summary">
-                        @if (row.packages.length > 0) {
+                        @if (row.packages.length > 0 || row.sittings.length > 0) {
                           <div class="d-flex flex-wrap gap-1">
                             @for (tier of row.packages; track tier.id) {
                               <span
@@ -154,12 +154,25 @@
                                 [class.text-muted]="!tier.isActive"
                               >
                                 {{ tier.name }} · ₹{{ tier.price | number:'1.0-0' }}
+                                @if (tier.sittings) { · {{ tier.sittings }}s }
                                 ({{ tier.treatments.length }})
+                              </span>
+                            }
+                            @for (sit of row.sittings; track sit.id) {
+                              <span
+                                class="badge border"
+                                [class.bg-info-subtle]="sit.isActive"
+                                [class.text-info-emphasis]="sit.isActive"
+                                [class.border-info-subtle]="sit.isActive"
+                                [class.bg-light]="!sit.isActive"
+                                [class.text-muted]="!sit.isActive"
+                              >
+                                Sitting: {{ sit.name }} · ₹{{ sit.price | number:'1.0-0' }}/sitting@if (sit.sittings) { · {{ sit.sittings }}s}
                               </span>
                             }
                           </div>
                         } @else {
-                          <span class="text-muted small">No packages</span>
+                          <span class="text-muted small">No packages or sittings</span>
                         }
                       </td>
                       <td class="text-end">
@@ -200,8 +213,9 @@
                 [formName]="target.template.formName"
                 [definition]="editingDefinition()"
                 [packages]="target.packages"
+                [sittings]="target.sittings"
                 [saving]="editorSaving()"
-                (savePackages)="saveFormPackages($event)"
+                (saveConfig)="saveFormPackages($event)"
                 (cancel)="closeEditor()"
               ></app-clinical-form-package-tiers-editor>
             }

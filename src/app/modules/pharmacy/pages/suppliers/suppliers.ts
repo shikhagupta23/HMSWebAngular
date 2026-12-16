@@ -17,13 +17,14 @@ interface SupplierForm {
   city: string;
   state: string;
   postalCode: string;
+  scheme: string;
   isActive: boolean;
 }
 
 function emptyForm(): SupplierForm {
   return {
     name: '', contactPerson: '', phone: '', email: '', taxNumber: '', drugLicenseNumber: '',
-    addressLine: '', city: '', state: '', postalCode: '', isActive: true,
+    addressLine: '', city: '', state: '', postalCode: '', scheme: '', isActive: true,
   };
 }
 
@@ -70,7 +71,7 @@ export class Suppliers implements OnInit {
         this.form.set({
           name: s.name, contactPerson: s.contactPerson ?? '', phone: s.phone ?? '', email: s.email ?? '', taxNumber: s.taxNumber ?? '',
           drugLicenseNumber: s.drugLicenseNumber ?? '', addressLine: s.addressLine ?? '', city: s.city ?? '', state: s.state ?? '',
-          postalCode: s.postalCode ?? '', isActive: s.isActive,
+          postalCode: s.postalCode ?? '', scheme: s.scheme ?? '', isActive: s.isActive,
         });
         this.saveError.set(null);
         this.editingId.set(s.id);
@@ -90,7 +91,7 @@ export class Suppliers implements OnInit {
     const request: SupplierSaveRequest = {
       name: f.name.trim(), contactPerson: textOrNull(f.contactPerson), phone: textOrNull(f.phone), email: textOrNull(f.email),
       taxNumber: textOrNull(f.taxNumber), drugLicenseNumber: textOrNull(f.drugLicenseNumber), addressLine: textOrNull(f.addressLine),
-      city: textOrNull(f.city), state: textOrNull(f.state), postalCode: textOrNull(f.postalCode), isActive: f.isActive,
+      city: textOrNull(f.city), state: textOrNull(f.state), postalCode: textOrNull(f.postalCode), scheme: textOrNull(f.scheme), isActive: f.isActive,
     };
     this.saving.set(true);
     this.saveError.set(null);

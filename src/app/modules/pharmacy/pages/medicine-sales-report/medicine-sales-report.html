@@ -1,0 +1,316 @@
+<div class="container-fluid py-3">
+  <app-pharmacy-header title="Medicine sales history" subtitle="Where, when, and to whom each medicine was sold." [showLocation]="false">
+    @if (access.canAny('Pharmacy.Inventory.View', 'Pharmacy.Reports.View')) {
+      <a routerLink="/pharmacy/expiry" class="btn btn-outline-warning btn-sm">
+        <i class="fa-solid fa-calendar-xmark me-1"></i> Expiry monitor
+      </a>
+    }
+    @if (access.can('Pharmacy.Reports.View')) {
+      <a routerLink="/pharmacy/reports" class="btn btn-outline-secondary btn-sm">
+        <i class="fa-solid fa-chart-line me-1"></i> Reports
+      </a>
+    }
+  </app-pharmacy-header>
+
+  <!-- Filters -->
+  <div class="card mb-3">
+    <div class="card-body py-2">
+      <form class="row g-2 align-items-end" (submit)="$event.preventDefault(); search()">
+        <div class="col-12 col-sm-6 col-lg-3">
+          <label class="form-label form-label-sm mb-1" for="ms-loc">Location</label>
+          <select id="ms-loc" class="form-select form-select-sm" [value]="locationId() ?? ''" (change)="onLocationChange($any($event.target).value)">
+            <option value="">All accessible locations</option>
+            @for (l of ctx.locations(); track l.id) {
+              <option [value]="l.id" [selected]="l.id === locationId()">{{ l.name }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-6 col-sm-3 col-lg-2">
+          <label class="form-label form-label-sm mb-1" for="ms-from">From</label>
+          <input id="ms-from" type="date" class="form-control form-control-sm" [value]="from()" (change)="from.set($any($event.target).value)" />
+        </div>
+        <div class="col-6 col-sm-3 col-lg-2">
+          <label class="form-label form-label-sm mb-1" for="ms-to">To</label>
+          <input id="ms-to" type="date" class="form-control form-control-sm" [value]="to()" (change)="to.set($any($event.target).value)" />
+        </div>
+        <div class="col-6 col-sm-4 col-lg-2">
+          <label class="form-label form-label-sm mb-1" for="ms-bstatus">Bill status</label>
+          <select id="ms-bstatus" class="form-select form-select-sm" [value]="billStatus()" (change)="billStatus.set($any($event.target).value); list.load(1)">
+            <option value="">All statuses</option>
+            <option value="Posted">Posted</option>
+            <option value="PartiallyRefunded">Partially refunded</option>
+            <option value="Refunded">Refunded</option>
+            <option value="Cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div class="col-6 col-sm-4 col-lg-2">
+          <label class="form-label form-label-sm mb-1" for="ms-pstatus">Payment</label>
+          <select id="ms-pstatus" class="form-select form-select-sm" [value]="paymentStatus()" (change)="paymentStatus.set($any($event.target).value); list.load(1)">
+            <option value="">All</option>
+            <option value="Paid">Paid</option>
+            <option value="Partial">Partial</option>
+            <option value="Unpaid">Unpaid</option>
+          </select>
+        </div>
+        <div class="col-12 col-sm-4 col-lg-1 d-grid">
+          <button type="submit" class="btn btn-sm btn-primary">Show</button>
+        </div>
+        <div class="col-12 col-md-7 col-lg-6">
+          <input type="search" class="form-control form-control-sm" placeholder="Search medicine, batch, bill #, customer, phone, patient ID, Rx"
+            [value]="term()" (input)="term.set($any($event.target).value)" />
+        </div>
+        <div class="col-auto">
+          <div class="form-check">
+            <input id="ms-canc" type="checkbox" class="form-check-input" [checked]="includeCancelled()"
+              (change)="includeCancelled.set($any($event.target).checked); list.load(1)" />
+            <label class="form-check-label small" for="ms-canc">Include cancelled</label>
+          </div>
+        </div>
+        @if (selectedMedicine(); as sm) {
+          <div class="col-auto">
+            <span class="badge bg-primary fw-normal">
+              Medicine: {{ sm.name }}
+              <button type="button" class="btn-close btn-close-white ms-1" style="font-size: 0.6rem" aria-label="Clear medicine filter" (click)="clearMedicineFilter()"></button>
+            </span>
+          </div>
+        }
+      </form>
+    </div>
+  </div>
+
+  <app-pharmacy-error-alert [error]="summaryError()"></app-pharmacy-error-alert>
+
+  <!-- Summary KPIs & Breakdown -->
+  @if (summary(); as s) {
+    <div class="row g-3 mb-3">
+      <div class="col-6 col-lg-3">
+        <div class="card h-100 border-start border-4 border-primary">
+          <div class="card-body">
+            <small class="text-muted d-block">Net sales</small>
+            <div class="fs-4 fw-semibold">₹{{ s.totalNetSales | number: '1.2-2' }}</div>
+            <small class="text-muted">Gross: ₹{{ s.totalGrossSales | number: '1.2-2' }}</small>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card h-100 border-start border-4 border-success">
+          <div class="card-body">
+            <small class="text-muted d-block">Bills / Lines sold</small>
+            <div class="fs-4 fw-semibold">{{ s.totalBills }} <span class="fs-6 text-muted fw-normal">/ {{ s.totalLinesSold }} lines</span></div>
+            <small class="text-muted">Qty (base): {{ s.totalQuantityBaseUnits | number: '1.0-3' }}</small>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card h-100 border-start border-4 border-info">
+          <div class="card-body">
+            <small class="text-muted d-block">Discount &amp; tax</small>
+            <div class="fs-4 fw-semibold">₹{{ s.totalTaxAmount | number: '1.2-2' }} <span class="fs-6 text-muted fw-normal">tax</span></div>
+            <small class="text-muted">Discount: ₹{{ s.totalDiscountAmount | number: '1.2-2' }}</small>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="card h-100 border-start border-4 border-danger">
+          <div class="card-body">
+            <small class="text-muted d-block">Refunded</small>
+            <div class="fs-4 fw-semibold">₹{{ s.totalRefundedAmount | number: '1.2-2' }}</div>
+            <small class="text-muted">{{ s.from | date: 'dd MMM' }} – {{ s.to | date: 'dd MMM yyyy' }}</small>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Breakdown Card -->
+    <div class="card mb-3">
+      <div class="card-header pb-0 border-bottom-0">
+        <ul class="nav nav-tabs card-header-tabs flex-nowrap overflow-auto">
+          <li class="nav-item">
+            <button type="button" class="nav-link text-nowrap" [class.active]="summaryTab() === 'medicine'" (click)="summaryTab.set('medicine')">
+              By medicine ({{ s.byMedicine.length }})
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="nav-link text-nowrap" [class.active]="summaryTab() === 'location'" (click)="summaryTab.set('location')">
+              By location ({{ s.byLocation.length }})
+            </button>
+          </li>
+          <li class="nav-item">
+            <button type="button" class="nav-link text-nowrap" [class.active]="summaryTab() === 'daily'" (click)="summaryTab.set('daily')">
+              Daily trend ({{ s.byDate.length }})
+            </button>
+          </li>
+        </ul>
+      </div>
+      <div class="table-responsive border-top" style="max-height: 280px">
+        @switch (summaryTab()) {
+          @case ('medicine') {
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Medicine</th>
+                  <th scope="col" class="text-end">Bills</th>
+                  <th scope="col" class="text-end">Sold qty</th>
+                  <th scope="col" class="text-end">Refunded qty</th>
+                  <th scope="col" class="text-end">Net qty</th>
+                  <th scope="col" class="text-end">Gross sales</th>
+                  <th scope="col" class="text-end">Net sales</th>
+                  <th scope="col" class="text-end">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (m of s.byMedicine; track m.medicineId) {
+                  <tr>
+                    <td>
+                      <a [routerLink]="['/pharmacy/medicines', m.medicineId, 'history']" class="fw-medium">{{ m.medicineName }}</a>
+                      @if (m.genericName) { <small class="text-muted d-block">{{ m.genericName }}</small> }
+                    </td>
+                    <td class="text-end">{{ m.billCount }}</td>
+                    <td class="text-end">{{ m.soldQtyBaseUnits | number: '1.0-3' }} {{ m.baseUnit }}</td>
+                    <td class="text-end">{{ m.refundedQtyBaseUnits | number: '1.0-3' }}</td>
+                    <td class="text-end fw-medium">{{ m.netQtyBaseUnits | number: '1.0-3' }}</td>
+                    <td class="text-end">₹{{ m.grossSales | number: '1.2-2' }}</td>
+                    <td class="text-end fw-medium">₹{{ m.netSales | number: '1.2-2' }}</td>
+                    <td class="text-end text-nowrap">
+                      <button type="button" class="btn btn-sm btn-outline-primary me-1" (click)="filterByMedicine(m)">Filter</button>
+                      <a [routerLink]="['/pharmacy/medicines', m.medicineId, 'history']" class="btn btn-sm btn-outline-secondary">360°</a>
+                    </td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="8" class="text-center text-muted py-3">No medicine breakdown in this period.</td></tr>
+                }
+              </tbody>
+            </table>
+          }
+          @case ('location') {
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Location</th>
+                  <th scope="col" class="text-end">Bills</th>
+                  <th scope="col" class="text-end">Sold qty (base)</th>
+                  <th scope="col" class="text-end">Gross sales</th>
+                  <th scope="col" class="text-end">Refunded</th>
+                  <th scope="col" class="text-end">Net sales</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (l of s.byLocation; track l.locationId) {
+                  <tr>
+                    <td class="fw-medium">{{ l.locationName }}</td>
+                    <td class="text-end">{{ l.billCount }}</td>
+                    <td class="text-end">{{ l.soldQtyBaseUnits | number: '1.0-3' }}</td>
+                    <td class="text-end">₹{{ l.grossSales | number: '1.2-2' }}</td>
+                    <td class="text-end">₹{{ l.refundedAmount | number: '1.2-2' }}</td>
+                    <td class="text-end fw-medium">₹{{ l.netSales | number: '1.2-2' }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="6" class="text-center text-muted py-3">No location data in this period.</td></tr>
+                }
+              </tbody>
+            </table>
+          }
+          @case ('daily') {
+            <table class="table table-sm table-hover align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col">Date</th>
+                  <th scope="col" class="text-end">Bills</th>
+                  <th scope="col" class="text-end">Sold qty (base)</th>
+                  <th scope="col" class="text-end">Gross sales</th>
+                  <th scope="col" class="text-end">Refunded</th>
+                  <th scope="col" class="text-end">Net sales</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (d of s.byDate; track d.date) {
+                  <tr>
+                    <td class="fw-medium">{{ d.date | date: 'dd MMM yyyy' }}</td>
+                    <td class="text-end">{{ d.billCount }}</td>
+                    <td class="text-end">{{ d.soldQtyBaseUnits | number: '1.0-3' }}</td>
+                    <td class="text-end">₹{{ d.grossSales | number: '1.2-2' }}</td>
+                    <td class="text-end">₹{{ d.refundedAmount | number: '1.2-2' }}</td>
+                    <td class="text-end fw-medium">₹{{ d.netSales | number: '1.2-2' }}</td>
+                  </tr>
+                } @empty {
+                  <tr><td colspan="6" class="text-center text-muted py-3">No daily data in this period.</td></tr>
+                }
+              </tbody>
+            </table>
+          }
+        }
+      </div>
+    </div>
+  }
+
+  <!-- Line-level sales history -->
+  <div class="card">
+    <div class="card-header fw-medium">Line-level sales history</div>
+    <app-pharmacy-list-state [list]="list" empty="No medicine sales match these filters.">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col">Bill</th>
+              <th scope="col">Date</th>
+              <th scope="col">Location</th>
+              <th scope="col">Medicine</th>
+              <th scope="col">Batch</th>
+              <th scope="col" class="text-end">Qty</th>
+              <th scope="col" class="text-end">Rate / Base</th>
+              <th scope="col" class="text-end">Line total</th>
+              <th scope="col" class="text-end">Net amount</th>
+              <th scope="col">Customer / Rx</th>
+              <th scope="col">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of list.items(); track row.billItemId) {
+              <tr>
+                <td class="fw-medium text-nowrap">
+                  @if (access.can('Pharmacy.Billing.View')) {
+                    <a [routerLink]="['/pharmacy/billing', row.billId]">{{ row.billNumber }}</a>
+                  } @else {
+                    {{ row.billNumber }}
+                  }
+                </td>
+                <td class="text-nowrap">{{ row.billDate | date: 'dd MMM yyyy, h:mm a' }}</td>
+                <td>{{ row.locationName }}</td>
+                <td>
+                  <a [routerLink]="['/pharmacy/medicines', row.medicineId, 'history']" class="fw-medium">{{ row.medicineName }}</a>
+                  @if (row.genericName) { <small class="text-muted d-block">{{ row.genericName }}</small> }
+                </td>
+                <td class="text-nowrap">
+                  {{ row.batchNumber }}
+                  <small class="text-muted d-block">Exp {{ row.expiryDate | date: 'dd MMM yyyy' }}</small>
+                </td>
+                <td class="text-end text-nowrap">
+                  {{ row.quantity | number: '1.0-3' }} {{ row.unitName }}
+                  <small class="text-muted d-block">{{ row.netQuantityBaseUnits | number: '1.0-3' }} {{ row.baseUnit }} net</small>
+                </td>
+                <td class="text-end">₹{{ row.ratePerBaseUnit | number: '1.2-4' }}</td>
+                <td class="text-end">
+                  ₹{{ row.lineTotal | number: '1.2-2' }}
+                  @if (row.discountAmount > 0) { <small class="text-muted d-block">−₹{{ row.discountAmount | number: '1.2-2' }} disc</small> }
+                </td>
+                <td class="text-end fw-medium">
+                  ₹{{ row.netAmount | number: '1.2-2' }}
+                  @if (row.refundedAmount > 0) { <small class="text-danger d-block">−₹{{ row.refundedAmount | number: '1.2-2' }} ref</small> }
+                </td>
+                <td>
+                  <div>{{ row.customerName || 'Walk-in' }}</div>
+                  @if (row.customerPhone) { <small class="text-muted d-block">{{ row.customerPhone }}</small> }
+                  @if (row.prescriptionReference) { <small class="text-muted d-block">Rx: {{ row.prescriptionReference }}</small> }
+                </td>
+                <td class="text-nowrap">
+                  <span class="badge" [class]="badge(row.billStatus)">{{ row.billStatus }}</span>
+                  <span class="badge ms-1" [class]="badge(row.paymentStatus)">{{ row.paymentStatus }}</span>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </app-pharmacy-list-state>
+  </div>
+</div>

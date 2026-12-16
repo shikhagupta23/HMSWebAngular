@@ -1,12 +1,13 @@
 import { provideZonelessChangeDetection } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
-import { BehaviorSubject, of } from 'rxjs';
+import { BehaviorSubject, of, throwError } from 'rxjs';
 import { ToastService } from '../../../../../../shared/services/toast-service';
 import { ClinicalFormsModule } from '../../clinical-forms-module';
 import { ClinicalFormsAccessService } from '../../services/clinical-forms-access-service';
 import { ClinicalFormsApiService } from '../../services/clinical-forms-api-service';
 import { ClinicalFormPackageService } from '../../services/clinical-form-package.service';
+import { ClinicalFormsError } from '../../services/clinical-forms-error';
 import { HAIR_AND_SCALP_HISTORY_V1 } from '../../testing/hair-and-scalp-history-v1.definition';
 import { TemplateVersionStatus } from '../../models/clinical-forms.models';
 import { ClinicalFormPackageEditor } from './clinical-form-package-editor';
@@ -74,8 +75,30 @@ describe('ClinicalFormPackageEditor (Hospital Admin per-form package editor)', (
                 id: 'silver',
                 name: 'Silver',
                 price: 2000,
+                sittings: 4,
                 isActive: true,
                 treatments: [{ key: 'treatmentPlan.planOptions:medicalManagement', label: 'Medical Management' }],
+              },
+            ],
+            defaultSittings: [
+              {
+                id: 'prp-sitting',
+                name: 'PRP Single Sitting',
+                price: 1200,
+                sittings: 2,
+                isActive: true,
+                treatments: [{ key: 'treatmentPlan.planOptions:prpGfc', label: 'PRP / GFC' }],
+              },
+            ],
+            hospitalSittings: null,
+            effectiveSittings: [
+              {
+                id: 'prp-sitting',
+                name: 'PRP Single Sitting',
+                price: 1200,
+                sittings: 2,
+                isActive: true,
+                treatments: [{ key: 'treatmentPlan.planOptions:prpGfc', label: 'PRP / GFC' }],
               },
             ],
             isOverridden: false,
@@ -83,13 +106,16 @@ describe('ClinicalFormPackageEditor (Hospital Admin per-form package editor)', (
         ],
       }),
     );
-    pkgService.saveMyFormPackageConfig.and.callFake((templateId, packages) =>
+    pkgService.saveMyFormPackageConfig.and.callFake((templateId, packages, sittings) =>
       of({
         templateId,
         allowAdminPackageChange,
         defaultPackages: [],
         hospitalPackages: packages,
         effectivePackages: packages ?? [],
+        defaultSittings: [],
+        hospitalSittings: sittings ?? null,
+        effectiveSittings: sittings ?? [],
         isOverridden: packages !== null,
       }),
     );
@@ -110,7 +136,7 @@ describe('ClinicalFormPackageEditor (Hospital Admin per-form package editor)', (
         },
         { provide: ClinicalFormsApiService, useValue: api },
         { provide: ClinicalFormPackageService, useValue: pkgService },
-        { provide: ClinicalFormsAccessService, useValue: { has: () => false } },
+        { provide: ClinicalFormsAccessService, useValue: { has: (p: string) => p === 'ManageFormPackages' } },
         { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();
@@ -138,9 +164,23 @@ describe('ClinicalFormPackageEditor (Hospital Admin per-form package editor)', (
     price.value = '3000';
     price.dispatchEvent(new Event('input'));
 
+    const sittings = el().querySelector<HTMLInputElement>('[data-test="tier-sittings"]')!;
+    sittings.value = '6';
+    sittings.dispatchEvent(new Event('input'));
+
     const meso = el().querySelector<HTMLInputElement>('[data-treatment-key="treatmentPlan.planOptions:mesotherapy"]')!;
     meso.checked = true;
     meso.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    el().querySelector<HTMLButtonElement>('[data-test="tab-editor-sittings"]')!.click();
+    fixture.detectChanges();
+    const sitPrice = el().querySelector<HTMLInputElement>('[data-test="sitting-price"]')!;
+    sitPrice.value = '1600';
+    sitPrice.dispatchEvent(new Event('input'));
+    const sitSittings = el().querySelector<HTMLInputElement>('[data-test="sitting-sittings"]')!;
+    sitSittings.value = '3';
+    sitSittings.dispatchEvent(new Event('input'));
     fixture.detectChanges();
 
     el().querySelector<HTMLButtonElement>('[data-test="save-packages"]')!.click();
@@ -149,7 +189,32 @@ describe('ClinicalFormPackageEditor (Hospital Admin per-form package editor)', (
 
     expect(pkgService.saveMyFormPackageConfig).toHaveBeenCalledTimes(1);
     const saved = pkgService.saveMyFormPackageConfig.calls.mostRecent().args[1]!;
+    const savedSittings = pkgService.saveMyFormPackageConfig.calls.mostRecent().args[2]!;
     expect(saved[0].price).toBe(3000);
+    expect(saved[0].sittings).toBe(6);
     expect(saved[0].treatments.map((t) => t.label)).toContain('Mesotherapy');
+    expect(savedSittings[0].price).toBe(1600);
+    expect(savedSittings[0].sittings).toBe(3);
+  });
+
+  it('handles 403 Forbidden on save by showing returned message and refreshing allowAdminPackageChange', async () => {
+    await render(true);
+
+    pkgService.saveMyFormPackageConfig.and.returnValue(
+      throwError(() => new ClinicalFormsError('forbidden', 403, 'SuperAdmin revoked package editing permission.')),
+    );
+    pkgService.getMyHospitalFormPackages.and.returnValue(
+      of({ allowAdminPackageChange: false, configs: [] }),
+    );
+
+    el().querySelector<HTMLButtonElement>('[data-test="save-packages"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(toast.error).toHaveBeenCalledWith('SuperAdmin revoked package editing permission.');
+    expect(el().querySelector('[data-test="action-error"]')?.textContent).toContain('SuperAdmin revoked package editing permission.');
+    expect(el().querySelector('[data-test="permission-notice"]')?.textContent).toContain('Read-only');
+    expect(el().querySelector('[data-test="save-packages"]')).toBeNull();
   });
 });

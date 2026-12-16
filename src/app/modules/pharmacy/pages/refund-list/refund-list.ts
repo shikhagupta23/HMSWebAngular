@@ -19,6 +19,7 @@ export class RefundList {
   readonly ctx = inject(PharmacyContextService);
   readonly dispositionLabels = DISPOSITION_LABELS;
 
+  readonly term = signal('');
   readonly from = signal(daysAgo(30));
   readonly to = signal(today());
   /** Refund whose items are shown, loaded from the refund details endpoint. */
@@ -26,7 +27,16 @@ export class RefundList {
 
   readonly list = new PagedList<Refund>((page, pageSize) => {
     const locationId = this.ctx.locationId();
-    return locationId ? this.api.getRefunds({ locationId, from: this.from() || null, to: this.to() || null, page, pageSize }) : null;
+    return locationId
+      ? this.api.getRefunds({
+          locationId,
+          term: this.term().trim() || undefined,
+          from: this.from() || null,
+          to: this.to() || null,
+          page,
+          pageSize,
+        })
+      : null;
   });
 
   constructor() {

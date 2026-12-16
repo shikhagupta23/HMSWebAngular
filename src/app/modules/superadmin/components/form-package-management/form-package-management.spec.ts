@@ -98,8 +98,8 @@ describe('FormPackageManagement (SuperAdmin)', () => {
       { usingLocalFallback: () => false },
     );
     pkgService.getFormPackageConfigs.and.returnValue(of([]));
-    pkgService.saveFormPackageConfig.and.callFake((templateId, packages) =>
-      of({ templateId, packages, updatedAt: '2026-12-07T10:00:00Z' }),
+    pkgService.saveFormPackageConfig.and.callFake((templateId, packages, sittings) =>
+      of({ templateId, packages, sittings: sittings ?? [], updatedAt: '2026-12-07T10:00:00Z' }),
     );
     pkgService.getHospitalPermissions.and.returnValue(
       of([{ hospitalId: 'h-1', hospitalName: 'Apollo Clinic', allowAdminPackageChange: true }]),
@@ -146,16 +146,42 @@ describe('FormPackageManagement (SuperAdmin)', () => {
     const cards = el().querySelectorAll('[data-test="tier-card"]');
     expect(cards.length).toBe(3);
 
-    // Set price and select PRP / GFC treatment on Silver card
+    // Set price, sittings, and select PRP / GFC treatment on Silver card
     const silverCard = cards[0] as HTMLElement;
     const priceInput = silverCard.querySelector<HTMLInputElement>('[data-test="tier-price"]')!;
     priceInput.value = '3500';
     priceInput.dispatchEvent(new Event('input'));
 
+    const sittingsInput = silverCard.querySelector<HTMLInputElement>('[data-test="tier-sittings"]')!;
+    sittingsInput.value = '5';
+    sittingsInput.dispatchEvent(new Event('input'));
+
     const prpCheckbox = silverCard.querySelector<HTMLInputElement>('[data-treatment-key="treatmentPlan.planOptions:prpGfc"]')!;
     prpCheckbox.checked = true;
     prpCheckbox.dispatchEvent(new Event('change'));
     fixture.detectChanges();
+
+    // Switch to Per Sitting tab and add a per-sitting option
+    el().querySelector<HTMLButtonElement>('[data-test="tab-editor-sittings"]')!.click();
+    fixture.detectChanges();
+    el().querySelector<HTMLButtonElement>('[data-test="add-sitting"]')!.click();
+    fixture.detectChanges();
+
+    const sittingCard = el().querySelector('[data-test="sitting-card"]') as HTMLElement;
+    const sitName = sittingCard.querySelector<HTMLInputElement>('[data-test="sitting-name"]')!;
+    sitName.value = 'PRP Single Sitting';
+    sitName.dispatchEvent(new Event('input'));
+
+    const sitPrice = sittingCard.querySelector<HTMLInputElement>('[data-test="sitting-price"]')!;
+    sitPrice.value = '1500';
+    sitPrice.dispatchEvent(new Event('input'));
+
+    const sitSittings = sittingCard.querySelector<HTMLInputElement>('[data-test="sitting-sittings"]')!;
+    sitSittings.value = '4';
+    sitSittings.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(sittingCard.querySelector('[data-test="sitting-calculated-total"]')?.textContent).toContain('6,000');
 
     el().querySelector<HTMLButtonElement>('[data-test="save-packages"]')!.click();
     fixture.detectChanges();
@@ -164,9 +190,37 @@ describe('FormPackageManagement (SuperAdmin)', () => {
 
     expect(pkgService.saveFormPackageConfig).toHaveBeenCalledTimes(1);
     const savedTiers = pkgService.saveFormPackageConfig.calls.mostRecent().args[1];
+    const savedSittings = pkgService.saveFormPackageConfig.calls.mostRecent().args[2]!;
     expect(savedTiers.map((t) => t.name)).toEqual(['Silver', 'Golden', 'Diamond']);
     expect(savedTiers[0].price).toBe(3500);
+    expect(savedTiers[0].sittings).toBe(5);
     expect(savedTiers[0].treatments.map((t) => t.label)).toContain('PRP / GFC');
+    expect(savedSittings.length).toBe(1);
+    expect(savedSittings[0].name).toBe('PRP Single Sitting');
+    expect(savedSittings[0].price).toBe(1500);
+    expect(savedSittings[0].sittings).toBe(4);
+  });
+
+  it('requires sittings >= 1 on package tiers before saving', async () => {
+    el().querySelector<HTMLButtonElement>('[data-test="configure-form-packages"]')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    el().querySelector<HTMLButtonElement>('[data-test="add-presets"]')!.click();
+    fixture.detectChanges();
+
+    const silverCard = el().querySelectorAll('[data-test="tier-card"]')[0] as HTMLElement;
+    const sittingsInput = silverCard.querySelector<HTMLInputElement>('[data-test="tier-sittings"]')!;
+    sittingsInput.value = '0';
+    sittingsInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    el().querySelector<HTMLButtonElement>('[data-test="save-packages"]')!.click();
+    fixture.detectChanges();
+
+    expect(pkgService.saveFormPackageConfig).not.toHaveBeenCalled();
+    expect(el().querySelector('[data-test="tier-validation-error"]')?.textContent).toContain('sittings must be a whole number of 1 or more');
   });
 
   it('switches to Admin Permissions tab and toggles permission for a hospital', async () => {

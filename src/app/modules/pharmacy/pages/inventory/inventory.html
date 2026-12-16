@@ -1,7 +1,9 @@
 <div class="container-fluid py-3">
-  <app-pharmacy-header title="Inventory" subtitle="Batch-wise stock of the selected location. Quantities are in base units."></app-pharmacy-header>
+  <app-pharmacy-header title="Inventory" subtitle="Batch-wise stock of the selected location. Quantities are in base units.">
+    <a routerLink="/pharmacy/expiry" class="btn btn-outline-warning btn-sm"><i class="fa-solid fa-calendar-xmark me-1"></i> Expiry monitor</a>
+  </app-pharmacy-header>
 
-  <ul class="nav nav-tabs mb-3">
+  <ul class="nav nav-tabs mb-3 flex-nowrap overflow-auto">
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="tab() === 'stock'" (click)="show('stock')">Stock</button></li>
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="tab() === 'low'" (click)="show('low')">Low stock</button></li>
     <li class="nav-item"><button type="button" class="nav-link" [class.active]="tab() === 'near'" (click)="show('near')">Near expiry</button></li>
@@ -163,6 +165,7 @@
                     <td class="text-end">{{ row.reorderLevel | number: '1.0-3' }}</td>
                     <td>{{ row.nextExpiryDate ? (row.nextExpiryDate | date: 'dd MMM yyyy') : '—' }}</td>
                     <td class="text-end text-nowrap">
+                      <a [routerLink]="['/pharmacy/medicines', row.medicineId, 'history']" class="btn btn-sm btn-outline-info me-1">360°</a>
                       <button type="button" class="btn btn-sm btn-outline-secondary me-1"
                         (click)="showLedgerFor({ medicineId: row.medicineId, label: row.medicineName })">Ledger</button>
                       <button type="button" class="btn btn-sm btn-outline-primary" (click)="toggleBatches(row)">

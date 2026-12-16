@@ -77,11 +77,16 @@
                 <td class="text-capitalize">{{ row.form.specialty }}</td>
                 <td>
                   <div data-test="packages-summary">
-                    @if (row.packageConfig?.effectivePackages?.length) {
+                    @if (row.packageConfig?.effectivePackages?.length || row.packageConfig?.effectiveSittings?.length) {
                       <div class="d-flex flex-wrap gap-1 mb-1">
-                        @for (tier of row.packageConfig!.effectivePackages; track tier.id) {
+                        @for (tier of row.packageConfig?.effectivePackages ?? []; track tier.id) {
                           <span class="badge bg-light text-dark border">
-                            {{ tier.name }} · ₹{{ tier.price | number:'1.0-0' }}
+                            {{ tier.name }} · ₹{{ tier.price | number:'1.0-0' }}@if (tier.sittings) { · {{ tier.sittings }}s}
+                          </span>
+                        }
+                        @for (sit of row.packageConfig?.effectiveSittings ?? []; track sit.id) {
+                          <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                            Sitting: {{ sit.name }} · ₹{{ sit.price | number:'1.0-0' }}/sitting@if (sit.sittings) { · {{ sit.sittings }}s}
                           </span>
                         }
                       </div>

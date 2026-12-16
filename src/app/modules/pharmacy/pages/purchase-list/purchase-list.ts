@@ -21,14 +21,23 @@ export class PurchaseList {
   readonly supplierId = signal('');
   readonly from = signal('');
   readonly to = signal('');
+  readonly includeItems = signal(false);
+  readonly expandedId = signal<number | null>(null);
   readonly suppliers = signal<Supplier[]>([]);
 
   readonly list = new PagedList<Purchase>((page, pageSize) => {
     const locationId = this.ctx.locationId();
     if (!locationId) return null;
     return this.api.getPurchases({
-      locationId, term: this.term().trim(), status: this.status() || null, supplierId: Number(this.supplierId()) || null,
-      from: this.from() || null, to: this.to() || null, page, pageSize,
+      locationId,
+      term: this.term().trim(),
+      status: this.status() || null,
+      supplierId: Number(this.supplierId()) || null,
+      from: this.from() || null,
+      to: this.to() || null,
+      includeItems: this.includeItems(),
+      page,
+      pageSize,
     });
   });
 
@@ -44,6 +53,11 @@ export class PurchaseList {
   }
 
   search(): void {
+    this.expandedId.set(null);
     this.list.load(1);
+  }
+
+  toggleItems(purchase: Purchase): void {
+    this.expandedId.set(this.expandedId() === purchase.id ? null : purchase.id);
   }
 }

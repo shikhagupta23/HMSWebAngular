@@ -29,16 +29,19 @@ import {
   ClinicalFormPackageTier,
   ClinicalFormRevisionDetail,
   ClinicalFormRevisionSummary,
+  ClinicalFormSittingOption,
   ClinicalFormSubmissionDetail,
   ClinicalFormValidationError,
   ConsentDefinition,
   ConsentSignerType,
+  FormPackageTreatment,
   PatientFormContext,
   DownloadedFile,
   SubmissionPackageSelection,
   SubmissionStatus,
   UPLOADABLE_ATTACHMENT_TYPES,
 } from '../../models/clinical-forms.models';
+import { PricingSelectionChange } from '../../renderer/clinical-form-package-selector/clinical-form-package-selector';
 
 /** Per-consent capture inputs (who responds for the patient). */
 export interface ConsentCapture {
@@ -94,6 +97,8 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
   readonly patient = signal<PatientFormContext | null>(null);
   readonly patientName = signal<string | null>(null);
   readonly appointment = signal<ClinicalFormsAppointment | null>(null);
+  readonly patientAppointments = signal<ClinicalFormsAppointment[]>([]);
+  readonly visitAppointmentId = signal<string | null>(null);
   readonly loading = signal(true);
   readonly loadError = signal<ClinicalFormsError | null>(null);
   readonly busy = signal(false);
@@ -133,8 +138,11 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
   readonly viewer = signal<ViewedFile | null>(null);
   readonly fileLoading = signal<string | null>(null);
   readonly fileError = signal<{ message: string; retry: () => void } | null>(null);
+  readonly signaturePreviews = signal<Record<string, { safeUrl: SafeResourceUrl; rawUrl: string }>>({});
+  private readonly loadingSignatures = new Set<string>();
 
   readonly formPackages = signal<ClinicalFormPackageTier[]>([]);
+  readonly formSittings = signal<ClinicalFormSittingOption[]>([]);
   readonly selectedPackage = signal<SubmissionPackageSelection | null>(null);
   readonly packageBusy = signal(false);
 
@@ -142,6 +150,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
   voidReason = '';
   private model: ClinicalFormModel | null = null;
   private readonly activeModel = signal<ClinicalFormModel | null>(null);
+  private lastAutoAppliedKey: string | null = null;
 
   readonly permissions = computed(() => new Set(this.submission()?.permissions ?? []));
   readonly status = computed(() => this.submission()?.status ?? SubmissionStatus.Draft);
@@ -150,6 +159,8 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
   readonly canSubmit = computed(() => this.status() === SubmissionStatus.Draft && this.permissions().has('ClinicalEdit'));
   readonly canAmend = computed(() =>
     (this.status() === SubmissionStatus.Submitted || this.status() === SubmissionStatus.Amended) && this.permissions().has('ClinicalEdit'));
+  readonly canRecordSittings = computed(() =>
+    (this.status() === SubmissionStatus.Submitted || this.status() === SubmissionStatus.Amended) && this.permissions().has('FillPatientForms'));
   readonly canVoid = computed(() => {
     const status = this.status();
     if (status === SubmissionStatus.Voided) return false;
@@ -163,10 +174,12 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
     if (status === SubmissionStatus.Draft) return !this.canSaveDraft() && !this.canSubmit();
     return !this.amending();
   });
-  /** Optional package selection remains available both in Draft and after Submit (unless Voided, blocked, or view-only). */
+  /** Optional package selection is editable in Draft or during Amendment (unless voided or blocked). */
   readonly canSelectPackage = computed(() => {
     if (this.blocked()) return false;
-    if (this.status() === SubmissionStatus.Voided) return false;
+    const status = this.status();
+    if (status === SubmissionStatus.Voided) return false;
+    if (status !== SubmissionStatus.Draft && !this.amending()) return false;
     return this.permissions().has('FillPatientForms') || this.permissions().has('ClinicalEdit');
   });
   readonly sectionAccess = computed(() => this.submission()?.sections ?? []);
@@ -201,6 +214,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.closeViewer();
+    this.revokeSignaturePreviews();
   }
 
   ngOnInit(): void {
@@ -226,7 +240,9 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
     this.revisions.set(null);
     this.viewedRevision.set(null);
     this.deletingId.set(null);
+    this.lastAutoAppliedKey = null;
     this.closeViewer();
+    this.revokeSignaturePreviews();
 
     this.api.getSubmission(this.submissionId).subscribe({
       next: (submission) => {
@@ -252,6 +268,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
     const query = this.route.snapshot.queryParamMap;
     const expectedPatient = query.get('patientId');
     const expectedAppointment = query.get('appointmentId');
+    this.visitAppointmentId.set(query.get('visitAppointmentId'));
     if (expectedPatient && !sameId(expectedPatient, submission.patientId)) {
       this.contextMismatch.set('This form belongs to a different patient than the one you came from. It is shown read-only; open it from the correct patient.');
     } else if (expectedAppointment && !sameId(expectedAppointment, submission.appointmentId)) {
@@ -279,9 +296,12 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
 
   private loadAppointment(submission: ClinicalFormSubmissionDetail): void {
     this.appointment.set(null);
-    if (!submission.appointmentId) return;
-    this.context.getAppointments(submission.patientId).subscribe((list) =>
-      this.appointment.set(list.find((a) => sameId(a.appointmentId, submission.appointmentId)) ?? null));
+    this.context.getAppointments(submission.patientId).subscribe((list) => {
+      this.patientAppointments.set(list ?? []);
+      if (submission.appointmentId) {
+        this.appointment.set(list.find((a) => sameId(a.appointmentId, submission.appointmentId)) ?? null);
+      }
+    });
   }
 
   private loadConsents(): void {
@@ -298,26 +318,60 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
       selection: this.packageService.getSubmissionPackage(submission.id).pipe(catchError(() => of(null))),
     }).subscribe(({ overview, selection }) => {
       const cfg = (overview?.configs ?? []).find((c) => c.templateId === submission.templateId);
-      const active = (cfg?.effectivePackages ?? []).filter((p) => p.isActive);
-      this.formPackages.set(active);
-      this.selectedPackage.set(selection ?? null);
+      this.formPackages.set((cfg?.effectivePackages ?? []).filter((p) => p.isActive));
+      this.formSittings.set((cfg?.effectiveSittings ?? []).filter((s) => s.isActive));
+      const resolved = selection?.packageId
+        ? selection
+        : (submission.selectedPackage?.packageId ? submission.selectedPackage : null);
+      this.selectedPackage.set(resolved);
+      this.autoApplySelectedPackageOnLoad();
     });
   }
 
   selectSubmissionPackage(tier: ClinicalFormPackageTier | null): void {
+    this.selectSubmissionPricing(tier ? { mode: 'package', item: tier, sittings: tier.sittings ?? 1 } : null);
+  }
+
+  selectSubmissionPricing(selection: PricingSelectionChange | null): void {
     const s = this.submission();
     if (!this.packageService || !s || !this.canSelectPackage() || this.packageBusy()) return;
 
+    const previousTreatments = this.selectedPackage()?.treatments ?? [];
     this.packageBusy.set(true);
-    this.packageService.setSubmissionPackage(s.id, s.templateId, tier).subscribe({
+    const request$ = selection
+      ? this.packageService.setSubmissionPackage(s.id, s.templateId, selection.item, {
+          pricingMode: selection.mode,
+          sittings: selection.sittings ?? null,
+          perSittingPrice: selection.mode === 'sitting' ? selection.item.price : null,
+        })
+      : this.packageService.setSubmissionPackage(s.id, s.templateId, null);
+
+    request$.subscribe({
       next: (saved) => {
-        this.selectedPackage.set(tier ? saved : null);
+        const normalized = saved?.packageId ? saved : null;
+        this.selectedPackage.set(normalized);
         this.packageBusy.set(false);
-        this.toast.success(tier ? `Selected ${tier.name} package (₹${tier.price}).` : 'Package selection cleared.');
+        const applied = this.syncTreatmentsToModel(
+          normalized?.treatments ?? [],
+          previousTreatments,
+          this.packageSelectionKey(normalized),
+        );
+        if (normalized) {
+          const extra = applied > 0 ? ` and selected ${applied} treatment(s)` : '';
+          const isSitting = normalized.pricingMode === 'sitting';
+          const count = normalized.sittings ?? selection?.sittings ?? 1;
+          const label = isSitting
+            ? `${normalized.packageName ?? selection?.item.name ?? 'sitting'} (${count} ${count === 1 ? 'sitting' : 'sittings'} · ₹${normalized.price ?? 0})`
+            : `${normalized.packageName ?? selection?.item.name ?? 'package'} package (₹${normalized.price ?? selection?.item.price ?? 0})`;
+          this.toast.success(`Selected ${label}${extra}.`);
+        } else {
+          this.toast.success('Selection cleared.');
+        }
       },
       error: (err) => {
         this.packageBusy.set(false);
-        this.toast.error(toClinicalFormsError(err).message);
+        const cfErr = toClinicalFormsError(err);
+        this.toast.error(cfErr.errors.length > 0 ? cfErr.errors.map((e) => e.message).join(' ') : cfErr.message);
       },
     });
   }
@@ -332,8 +386,70 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
     const model = this.model;
     if (!sel || !model || this.readOnly()) return;
 
+    const applied = this.syncTreatmentsToModel(sel.treatments ?? [], [], this.packageSelectionKey(sel));
+    if (applied > 0) {
+      this.toast.success(`Applied ${applied} treatment option(s) from ${sel.packageName} package to form.`);
+    } else {
+      this.toast.info('Form already includes the selected package treatments (or section is read-only).');
+    }
+  }
+
+  private packageSelectionKey(sel: SubmissionPackageSelection | null): string | null {
+    return sel?.packageId ? `${sel.pricingMode ?? 'package'}:${sel.packageId}:${sel.sittings ?? ''}:${sel.selectedAt ?? ''}` : null;
+  }
+
+  private autoApplySelectedPackageOnLoad(): void {
+    if (!this.model || this.readOnly()) return;
+    const sel = this.selectedPackage();
+    const key = this.packageSelectionKey(sel);
+    if (!sel?.packageId || !key || this.lastAutoAppliedKey === key) return;
+    this.syncTreatmentsToModel(sel.treatments ?? [], [], key);
+  }
+
+  /**
+   * Synchronizes form treatment fields with the newly selected package, removing options
+   * previously auto-applied by an earlier package when switching or clearing.
+   */
+  private syncTreatmentsToModel(
+    nextTreatments: FormPackageTreatment[],
+    previousTreatments: FormPackageTreatment[],
+    markAutoKey: string | null,
+  ): number {
+    const model = this.model;
+    if (!model || this.readOnly()) return 0;
+
+    const nextKeys = new Set(
+      nextTreatments
+        .filter((t) => !!t.sectionKey && !!t.fieldKey && !!t.optionValue)
+        .map((t) => `${t.sectionKey}.${t.fieldKey}:${t.optionValue}`),
+    );
+
+    for (const prev of previousTreatments) {
+      if (!prev.sectionKey || !prev.fieldKey || !prev.optionValue) continue;
+      if (nextKeys.has(`${prev.sectionKey}.${prev.fieldKey}:${prev.optionValue}`)) continue;
+      const ctrl = model.form.get(prev.sectionKey)?.get(prev.fieldKey);
+      if (!ctrl || ctrl.disabled) continue;
+
+      const section = model.sections.find((s) => s.key === prev.sectionKey);
+      const field = section?.fields.find((f) => f.key === prev.fieldKey);
+      if (!field) continue;
+
+      if (field.type === 'checkboxGroup') {
+        const current = Array.isArray(ctrl.value) ? [...ctrl.value] : [];
+        if (current.includes(prev.optionValue)) {
+          ctrl.setValue(current.filter((v) => v !== prev.optionValue));
+          ctrl.markAsDirty();
+          ctrl.markAsTouched();
+        }
+      } else if ((field.type === 'select' || field.type === 'radio') && ctrl.value === prev.optionValue) {
+        ctrl.setValue(null);
+        ctrl.markAsDirty();
+        ctrl.markAsTouched();
+      }
+    }
+
     let applied = 0;
-    for (const tr of sel.treatments) {
+    for (const tr of nextTreatments) {
       if (!tr.sectionKey || !tr.fieldKey || !tr.optionValue) continue;
       const ctrl = model.form.get(tr.sectionKey)?.get(tr.fieldKey);
       if (!ctrl || ctrl.disabled) continue;
@@ -345,24 +461,26 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
       if (field.type === 'checkboxGroup') {
         const current = Array.isArray(ctrl.value) ? [...ctrl.value] : [];
         if (!current.includes(tr.optionValue)) {
-          ctrl.setValue([...current, tr.optionValue]);
+          const next = field.exclusiveOption === tr.optionValue
+            ? [tr.optionValue]
+            : [...current.filter((v) => v !== field.exclusiveOption), tr.optionValue];
+          ctrl.setValue(next);
           ctrl.markAsDirty();
+          ctrl.markAsTouched();
           applied++;
         }
       } else if (field.type === 'select' || field.type === 'radio') {
         if (ctrl.value !== tr.optionValue) {
           ctrl.setValue(tr.optionValue);
           ctrl.markAsDirty();
+          ctrl.markAsTouched();
           applied++;
         }
       }
     }
 
-    if (applied > 0) {
-      this.toast.success(`Applied ${applied} treatment option(s) from ${sel.packageName} package to form.`);
-    } else {
-      this.toast.info('Form already includes the selected package treatments (or section is read-only).');
-    }
+    this.lastAutoAppliedKey = markAutoKey;
+    return applied;
   }
 
   loadRevisions(): void {
@@ -387,6 +505,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
   onModelReady(model: ClinicalFormModel): void {
     this.model = model;
     this.activeModel.set(model);
+    this.autoApplySelectedPackageOnLoad();
   }
 
   // ------------------------------------------------------------------ actions
@@ -429,6 +548,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
 
   submit(): void {
     if (!this.model || this.blocked()) return;
+    this.autoApplySelectedPackageOnLoad();
     this.model.clearServerErrors();
     const issues = [...this.model.validate('submit'), ...this.consentIssues()];
     this.issues.set(issues);
@@ -458,6 +578,7 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
       this.actionError.set('Please enter the reason for the amendment.');
       return;
     }
+    this.autoApplySelectedPackageOnLoad();
     this.model.clearServerErrors();
     const issues = this.model.validate('submit');
     this.issues.set(issues);
@@ -619,6 +740,27 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
     if (!record.signatureAttachmentId) return;
     this.openFile(`Signature · ${record.consentType}`, `signature-${record.consentType}.png`,
       () => this.api.downloadAttachment({ id: record.signatureAttachmentId!, fileName: `signature-${record.consentType}.png`, contentType: 'image/png' }));
+  }
+
+  signaturePreviewUrl(attachmentId: string | null | undefined): SafeResourceUrl | null {
+    if (!attachmentId) return null;
+    return this.signaturePreviews()[attachmentId]?.safeUrl ?? null;
+  }
+
+  revisionConsents(revision: ClinicalFormRevisionDetail): ClinicalFormConsentRecord[] {
+    const records = this.consents()?.records ?? [];
+    if (records.length === 0) return [];
+    const cutoff = Date.parse(revision.changedAt);
+    const byType = new Map<string, ClinicalFormConsentRecord>();
+    for (const r of records) {
+      const ts = Date.parse(r.respondedAt);
+      if (!Number.isNaN(cutoff) && !Number.isNaN(ts) && ts > cutoff) continue;
+      const existing = byType.get(r.consentType);
+      if (!existing || Date.parse(existing.respondedAt) < ts) {
+        byType.set(r.consentType, r);
+      }
+    }
+    return Array.from(byType.values());
   }
 
   // ------------------------------------------------------------------ attachments
@@ -799,6 +941,49 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
 
   private setConsents(consents: ClinicalFormConsents): void {
     this.consents.set(consents);
+    this.preloadSignatures(consents.records ?? []);
+  }
+
+  private preloadSignatures(records: ClinicalFormConsentRecord[]): void {
+    for (const record of records) {
+      const id = record.signatureAttachmentId;
+      if (!record.hasSignature || !id) continue;
+      if (this.signaturePreviews()[id] || this.loadingSignatures.has(id)) continue;
+
+      this.loadingSignatures.add(id);
+      this.api.downloadAttachment({
+        id,
+        fileName: `signature-${record.consentType}.png`,
+        contentType: 'image/png',
+      })?.subscribe({
+        next: (file) => {
+          this.loadingSignatures.delete(id);
+          const rawUrl = URL.createObjectURL(file.blob);
+          this.signaturePreviews.update((all) => {
+            if (all[id]) {
+              URL.revokeObjectURL(rawUrl);
+              return all;
+            }
+            return {
+              ...all,
+              [id]: { safeUrl: this.sanitizer.bypassSecurityTrustResourceUrl(rawUrl), rawUrl },
+            };
+          });
+        },
+        error: () => {
+          this.loadingSignatures.delete(id);
+        },
+      });
+    }
+  }
+
+  private revokeSignaturePreviews(): void {
+    const current = this.signaturePreviews();
+    for (const entry of Object.values(current)) {
+      URL.revokeObjectURL(entry.rawUrl);
+    }
+    this.signaturePreviews.set({});
+    this.loadingSignatures.clear();
   }
 
   private consentIssues(): FormIssue[] {
@@ -838,6 +1023,9 @@ export class ClinicalFormSubmission implements OnInit, OnDestroy {
 
   private applySubmission(submission: ClinicalFormSubmissionDetail): void {
     this.submission.set(submission);
+    if (submission.selectedPackage !== undefined) {
+      this.selectedPackage.set(submission.selectedPackage?.packageId ? submission.selectedPackage : null);
+    }
   }
 
   /** Puts server errors on their fields/sections; returns them as issues for the summary list. */

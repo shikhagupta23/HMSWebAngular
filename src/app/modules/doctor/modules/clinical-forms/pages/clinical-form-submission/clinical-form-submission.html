@@ -180,12 +180,13 @@
 
     <app-clinical-form-package-selector
       [packages]="formPackages()"
+      [sittings]="formSittings()"
       [selectedPackageId]="selectedPackage()?.packageId ?? null"
       [selectedSnapshot]="selectedPackage()"
       [readOnly]="!canSelectPackage()"
       [busy]="packageBusy()"
       [showApplyTreatments]="!readOnly()"
-      (selectPackage)="selectSubmissionPackage($event)"
+      (selectPricing)="selectSubmissionPricing($event)"
       (applyTreatments)="applyPackageTreatmentsToForm()"
     ></app-clinical-form-package-selector>
 
@@ -308,6 +309,19 @@
                   }
                 </div>
 
+                @if (currentRecord(consent.consentType); as r) {
+                  @if (r.hasSignature && signaturePreviewUrl(r.signatureAttachmentId); as sigUrl) {
+                    <div class="mb-2" data-test="inline-signature">
+                      <div class="d-inline-block border rounded bg-white p-2">
+                        <img [src]="sigUrl" [alt]="'Signature for ' + consentTitle(consent.consentType)" class="d-block" style="max-height: 90px; max-width: 280px" data-test="inline-signature-img" />
+                        <small class="text-muted d-block mt-1">
+                          Signed by {{ r.signerType === SignerType.Guardian ? (r.guardianName + ' (guardian)') : r.patientNameSnapshot }}
+                        </small>
+                      </div>
+                    </div>
+                  }
+                }
+
                 @if (canRecordConsent()) {
                   @let cap = capture(consent.consentType);
                   @let def = consentDefinition(consent.consentType);
@@ -372,7 +386,12 @@
                         <td>{{ r.respondedAt | date: 'dd MMM yyyy, HH:mm' }}</td>
                         <td>
                           @if (r.hasSignature) {
-                            <button type="button" class="btn btn-sm btn-link p-0" (click)="viewSignature(r)">View</button>
+                            <div class="d-flex align-items-center gap-2">
+                              @if (signaturePreviewUrl(r.signatureAttachmentId); as histSigUrl) {
+                                <img [src]="histSigUrl" alt="Signature" class="border rounded bg-white p-1" style="max-height: 36px; max-width: 110px" data-test="history-signature-img" />
+                              }
+                              <button type="button" class="btn btn-sm btn-link p-0" (click)="viewSignature(r)">View</button>
+                            </div>
                           } @else { — }
                         </td>
                       </tr>
@@ -439,12 +458,23 @@
             } @else {
               <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
-                  <thead><tr><th>Revision</th><th>Change</th><th>Reason</th><th>When</th><th></th></tr></thead>
+                  <thead><tr><th>Revision</th><th>Change</th><th>Package</th><th>Reason</th><th>When</th><th></th></tr></thead>
                   <tbody>
                     @for (r of list; track r.revisionNumber) {
                       <tr data-test="revision-row">
                         <td>{{ r.revisionNumber }}</td>
                         <td>{{ changeTypes[r.changeType] ?? 'Change' }}</td>
+                        <td>
+                          @if (r.selectedPackage?.packageId) {
+                            <span class="badge border" [class.bg-primary-subtle]="r.selectedPackage!.pricingMode !== 'sitting'" [class.text-primary]="r.selectedPackage!.pricingMode !== 'sitting'" [class.border-primary-subtle]="r.selectedPackage!.pricingMode !== 'sitting'" [class.bg-info-subtle]="r.selectedPackage!.pricingMode === 'sitting'" [class.text-info-emphasis]="r.selectedPackage!.pricingMode === 'sitting'" [class.border-info-subtle]="r.selectedPackage!.pricingMode === 'sitting'">
+                              {{ r.selectedPackage!.packageName }}
+                            </span>
+                            <small class="text-muted ms-1">
+                              ₹{{ r.selectedPackage!.price ?? 0 | number:'1.0-0' }}
+                              @if (r.selectedPackage!.sittings) { · {{ r.selectedPackage!.sittings }}s }
+                            </small>
+                          } @else { — }
+                        </td>
                         <td>{{ r.changeReason || '—' }}</td>
                         <td>{{ r.changedAt | date: 'dd MMM yyyy, HH:mm' }}</td>
                         <td class="text-end">
@@ -471,10 +501,61 @@
             <button type="button" class="btn btn-sm btn-outline-secondary" (click)="viewedRevision.set(null)">Close</button>
           </div>
           <div class="card-body">
+            @if (rev.selectedPackage?.packageId) {
+              <div class="alert alert-light border py-2 mb-3 d-flex flex-wrap align-items-center gap-2" data-test="revision-package-summary">
+                <span class="small text-muted">
+                  {{ rev.selectedPackage!.pricingMode === 'sitting' ? 'Per sitting' : 'Package' }} at revision {{ rev.revisionNumber }}:
+                </span>
+                <span class="badge" [class.bg-primary]="rev.selectedPackage!.pricingMode !== 'sitting'" [class.bg-info]="rev.selectedPackage!.pricingMode === 'sitting'" [class.text-dark]="rev.selectedPackage!.pricingMode === 'sitting'">
+                  {{ rev.selectedPackage!.packageName }}
+                </span>
+                <strong>₹{{ rev.selectedPackage!.price ?? 0 | number:'1.0-0' }}</strong>
+                @if (rev.selectedPackage!.sittings) {
+                  <span class="badge bg-light text-dark border">{{ rev.selectedPackage!.sittings }} {{ rev.selectedPackage!.sittings === 1 ? 'Sitting' : 'Sittings' }}</span>
+                }
+                @for (tr of rev.selectedPackage!.treatments; track tr.key) {
+                  <span class="badge bg-light text-dark border">{{ tr.label }}</span>
+                }
+              </div>
+            }
             <app-clinical-form-renderer [definition]="s.definition" [answers]="rev.answers" [readOnly]="true" [patient]="revisionPatient(rev)" [attachmentHandler]="attachmentHandler" />
+            @if (revisionConsents(rev); as revConsents) {
+              @if (revConsents.length > 0) {
+                <div class="mt-3 pt-3 border-top" data-test="revision-consents">
+                  <h6 class="fw-semibold mb-2">Consent &amp; Signatures</h6>
+                  @for (rc of revConsents; track rc.id) {
+                    <div class="border rounded p-2 mb-2 bg-light">
+                      <div class="d-flex flex-wrap align-items-center gap-2 small mb-1">
+                        <strong>{{ consentTitle(rc.consentType) }}</strong>
+                        <span class="badge" [class.bg-success]="rc.isAccepted" [class.bg-danger]="!rc.isAccepted">
+                          {{ rc.isAccepted ? 'Accepted' : 'Refused' }}
+                        </span>
+                        <span class="text-muted">
+                          by {{ rc.signerType === SignerType.Guardian ? (rc.guardianName + ' (guardian)') : rc.patientNameSnapshot }}
+                          on {{ rc.respondedAt | date: 'dd MMM yyyy, HH:mm' }}
+                        </span>
+                      </div>
+                      @if (rc.hasSignature && signaturePreviewUrl(rc.signatureAttachmentId); as revSigUrl) {
+                        <img [src]="revSigUrl" alt="Signature" class="border rounded bg-white p-1" style="max-height: 80px; max-width: 240px" data-test="revision-signature-img" />
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            }
           </div>
         </div>
       }
+    }
+
+    @if (s.status === Status.Submitted || s.status === Status.Amended) {
+      <app-clinical-form-sittings-panel
+        [submissionId]="s.id"
+        [selectedPackage]="selectedPackage()"
+        [appointments]="patientAppointments()"
+        [defaultAppointmentId]="visitAppointmentId() ?? s.appointmentId ?? null"
+        [canEdit]="canRecordSittings()"
+        [contextBlocked]="blocked()" />
     }
   }
 </div>

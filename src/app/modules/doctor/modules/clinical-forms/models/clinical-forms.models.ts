@@ -216,6 +216,7 @@ export interface ClinicalFormSubmissionSummary {
   submittedAt?: string | null;
   submittedBy?: string | null;
   voidedAt?: string | null;
+  selectedPackage?: SubmissionPackageSelection | null;
 }
 
 export interface ClinicalFormSubmissionDetail extends ClinicalFormSubmissionSummary {
@@ -248,6 +249,7 @@ export interface ClinicalFormRevisionSummary {
   changedBy: string;
   changedAt: string;
   answersHash: string;
+  selectedPackage?: SubmissionPackageSelection | null;
 }
 
 export interface ClinicalFormRevisionDetail extends ClinicalFormRevisionSummary {
@@ -479,12 +481,12 @@ export interface FormPackageTreatment {
   /** Stable identifier: "sectionKey.fieldKey:optionValue" for form options, or "custom:<slug>" for custom items. */
   key: string;
   label: string;
-  sectionKey?: string;
-  sectionTitle?: string;
-  fieldKey?: string;
-  fieldLabel?: string;
-  optionValue?: string;
-  isCustom?: boolean;
+  sectionKey?: string | null;
+  sectionTitle?: string | null;
+  fieldKey?: string | null;
+  fieldLabel?: string | null;
+  optionValue?: string | null;
+  isCustom?: boolean | null;
 }
 
 /** One tier package (e.g. Silver, Golden, Diamond) configured for a single clinical form. */
@@ -492,36 +494,76 @@ export interface ClinicalFormPackageTier {
   id: string;
   name: string;
   price: number;
+  /** Number of sittings included in this package (>= 1). */
+  sittings?: number | null;
   description?: string | null;
   isActive: boolean;
   treatments: FormPackageTreatment[];
 }
 
-/** SuperAdmin-level default packages configured for one clinical form template. */
+/** One per-sitting pricing option configured for a single clinical form. */
+export interface ClinicalFormSittingOption {
+  id: string;
+  name: string;
+  /** Price per single sitting. */
+  price: number;
+  /** Default / configured number of sittings (>= 1). */
+  sittings?: number | null;
+  description?: string | null;
+  isActive: boolean;
+  treatments: FormPackageTreatment[];
+}
+
+export type SubmissionPricingMode = 'package' | 'sitting';
+
+/** SuperAdmin-level default packages & per-sitting options configured for one clinical form template. */
 export interface ClinicalFormPackageConfig {
   templateId: string;
   packages: ClinicalFormPackageTier[];
+  sittings?: ClinicalFormSittingOption[];
   updatedAt?: string | null;
+}
+
+export interface SaveFormPackageConfigRequestDto {
+  packages: ClinicalFormPackageTier[];
+  sittings?: ClinicalFormSittingOption[];
+}
+
+export interface SaveHospitalFormPackageConfigRequestDto {
+  /** Send null to reset hospital overrides back to SuperAdmin defaults. */
+  packages: ClinicalFormPackageTier[] | null;
+  sittings?: ClinicalFormSittingOption[] | null;
 }
 
 /** SuperAdmin permission granting a hospital Admin right to manage packages/prices/treatments per form. */
 export interface HospitalFormPackagePermission {
   hospitalId: string;
-  hospitalName?: string;
+  hospitalName?: string | null;
   allowAdminPackageChange: boolean;
   updatedAt?: string | null;
 }
 
-/** Effective package configuration for one clinical form inside the logged-in hospital. */
+export interface SetHospitalFormPackagePermissionRequestDto {
+  hospitalId: string;
+  allowAdminPackageChange: boolean;
+}
+
+/** Effective package & per-sitting configuration for one clinical form inside the logged-in hospital. */
 export interface HospitalFormPackageConfigView {
   templateId: string;
   allowAdminPackageChange: boolean;
   /** Default packages set by SuperAdmin. */
   defaultPackages: ClinicalFormPackageTier[];
   /** Hospital-specific override packages set by Admin (null means inherit default). */
-  hospitalPackages: ClinicalFormPackageTier[] | null;
+  hospitalPackages?: ClinicalFormPackageTier[] | null;
   /** Effective packages active for this hospital (hospital override if set, else default). */
   effectivePackages: ClinicalFormPackageTier[];
+  /** Default per-sitting options set by SuperAdmin. */
+  defaultSittings?: ClinicalFormSittingOption[];
+  /** Hospital-specific override per-sitting options set by Admin (null means inherit default). */
+  hospitalSittings?: ClinicalFormSittingOption[] | null;
+  /** Effective per-sitting options active for this hospital. */
+  effectiveSittings?: ClinicalFormSittingOption[];
   isOverridden: boolean;
   updatedAt?: string | null;
 }
@@ -532,13 +574,107 @@ export interface MyHospitalFormPackagesOverview {
   configs: HospitalFormPackageConfigView[];
 }
 
-/** Package selected on an individual patient clinical form submission. */
+export interface SetSubmissionPackageRequestDto {
+  templateId: string;
+  pricingMode?: SubmissionPricingMode | null;
+  packageId?: string | null;
+  packageName?: string | null;
+  price?: number | null;
+  /** Number of sittings (package sitting count, or selected sitting count in 'sitting' mode). */
+  sittings?: number | null;
+  /** Unit price per sitting when pricingMode === 'sitting'. */
+  perSittingPrice?: number | null;
+  treatments: FormPackageTreatment[];
+}
+
+/** Package or per-sitting option selected on an individual patient clinical form submission. */
 export interface SubmissionPackageSelection {
   submissionId: string;
   templateId: string;
-  packageId: string | null;
-  packageName: string | null;
-  price: number | null;
+  pricingMode?: SubmissionPricingMode | null;
+  packageId?: string | null;
+  packageName?: string | null;
+  price?: number | null;
+  sittings?: number | null;
+  perSittingPrice?: number | null;
   treatments: FormPackageTreatment[];
   selectedAt?: string | null;
 }
+
+export type FormPackageTreatmentDto = FormPackageTreatment;
+export type ClinicalFormPackageTierDto = ClinicalFormPackageTier;
+export type ClinicalFormSittingOptionDto = ClinicalFormSittingOption;
+export type ClinicalFormPackageConfigDto = ClinicalFormPackageConfig;
+export type HospitalFormPackagePermissionDto = HospitalFormPackagePermission;
+export type HospitalFormPackageConfigViewDto = HospitalFormPackageConfigView;
+export type MyHospitalFormPackagesOverviewDto = MyHospitalFormPackagesOverview;
+export type SubmissionPackageSelectionDto = SubmissionPackageSelection;
+
+// ------------------------------------------------------------------ Treatment Sittings & Charges
+
+export interface ClinicalFormSittingEntry {
+  id: string;
+  submissionId: string;
+  patientId: string;
+  appointmentId?: string | null;
+  sittingNumber: number;
+  treatmentDate: string;
+  workDone: string;
+  remarks?: string | null;
+  planItemKey?: string | null;
+  chargeAmount: number;
+  paidAmount: number;
+  paymentMode?: string | null;
+  invoiceId?: string | null;
+  invoiceNo?: number | null;
+  invoiceTotal?: number | null;
+  invoicePaid?: number | null;
+  invoiceRemaining?: number | null;
+  paymentId?: string | null;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface ClinicalFormSubmissionSittingsSummary {
+  submissionId: string;
+  patientId: string;
+  templateId: string;
+  pricingMode?: SubmissionPricingMode | string | null;
+  packageId?: string | null;
+  packageName?: string | null;
+  packagePrice: number;
+  perSittingPrice?: number | null;
+  plannedSittings: number;
+  completedSittings: number;
+  nextSittingNumber: number;
+  totalBilled: number;
+  totalPaid: number;
+  remainingBalance: number;
+  packageInvoiceId?: string | null;
+  packageInvoiceNo?: number | null;
+  treatments: FormPackageTreatment[];
+  sittings: ClinicalFormSittingEntry[];
+}
+
+export interface AddSubmissionSittingRequestDto {
+  treatmentDate?: string | null;
+  appointmentId?: string | null;
+  sittingNumber?: number | null;
+  workDone: string;
+  remarks?: string | null;
+  planItemKey?: string | null;
+  chargeAmount?: number | null;
+  paidAmount: number;
+  paymentMode?: string | null;
+}
+
+export interface RecordSittingPaymentRequestDto {
+  invoiceId?: string | null;
+  paidAmount: number;
+  paymentMode: string;
+}
+
+export interface DeleteSubmissionSittingRequestDto {
+  reason: string;
+}
+

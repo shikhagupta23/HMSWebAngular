@@ -584,9 +584,12 @@ describe('ClinicalFormSubmission page', () => {
       expect(api.recordConsent).toHaveBeenCalledWith('s-1', jasmine.objectContaining({ isAccepted: false, signatureImage: null }));
     });
 
-    it('shows a recorded signature through the authorized download', async () => {
+    it('shows a recorded signature inline and through the authorized download', async () => {
       await render(submission(RECEPTIONIST), signedConsents([record()]));
       api.downloadAttachment.and.returnValue(of({ blob: new Blob(['x'], { type: 'image/png' }), fileName: 'signature.png', contentType: 'image/png' }));
+      fixture.componentInstance.load();
+      await settle();
+      expect(q('inline-signature-img')?.getAttribute('src')).toMatch(/^blob:/);
       button('view-signature')!.click();
       await settle();
       expect(api.downloadAttachment).toHaveBeenCalledWith(jasmine.objectContaining({ id: 'sig-1' }));
@@ -866,35 +869,103 @@ describe('ClinicalFormSubmission page', () => {
       expect(comp.selectedPackage()?.packageName).toBe('Golden');
       expect(goldenCard.querySelector('[data-test="package-selected-badge"]')).toBeTruthy();
 
-      button('apply-package-treatments')!.click();
-      await settle();
-
-      const answers = (comp as any).model.answers();
+      // Selecting a package automatically selects its form treatments
+      let answers = (comp as any).model.answers();
       expect(answers.treatmentPlan.planOptions).toContain('prpGfc');
 
-      // Optional: clear selection
+      // Clearing selection removes the auto-applied package treatment
       button('clear-package-selection')!.click();
       await settle();
       expect(comp.selectedPackage()).toBeNull();
+      answers = (comp as any).model.answers();
+      expect(answers.treatmentPlan?.planOptions ?? []).not.toContain('prpGfc');
     });
 
-    it('keeps optional package selection enabled after submitting while hiding form-answer apply button', async () => {
-      const submittedSub = submission(DOCTOR, SubmissionStatus.Submitted, {
+    it('auto-selects treatments when an editable draft loads with a selected package', async () => {
+      const hairSub = submission(DOCTOR, SubmissionStatus.Draft, {
         templateId: 't-hair',
         formKey: 'adonai-hair-scalp-history',
         formName: 'Hair & Scalp History Form',
         definition: HAIR_AND_SCALP_HISTORY_V1,
         answers: {},
+        selectedPackage: {
+          submissionId: 's-1',
+          templateId: 't-hair',
+          packageId: 'golden',
+          packageName: 'Golden',
+          price: 5500,
+          treatments: [
+            {
+              key: 'treatmentPlan.planOptions:prpGfc',
+              label: 'PRP / GFC',
+              sectionKey: 'treatmentPlan',
+              fieldKey: 'planOptions',
+              optionValue: 'prpGfc',
+            },
+          ],
+        },
         sections: HAIR_AND_SCALP_HISTORY_V1.sections.map((s) => ({
           key: s.key,
           title: s.title,
           clinical: !!s.clinical,
-          canEdit: false,
+          canEdit: true,
+        })),
+      });
+      await render(hairSub, consents(true));
+
+      const comp = fixture.componentInstance;
+      const answers = (comp as any).model.answers();
+      expect(answers.treatmentPlan.planOptions).toContain('prpGfc');
+    });
+
+    it('shows selected package read-only on submitted forms, unlocks on Amend, and shows package in revision history', async () => {
+      const submittedPkg = {
+        submissionId: 's-1',
+        templateId: 't-hair',
+        packageId: 'silver',
+        packageName: 'Silver',
+        price: 2000,
+        treatments: [
+          {
+            key: 'treatmentPlan.planOptions:medicalManagement',
+            label: 'Medical Management',
+            sectionKey: 'treatmentPlan',
+            fieldKey: 'planOptions',
+            optionValue: 'medicalManagement',
+          },
+        ],
+      };
+      const submittedSub = submission(DOCTOR, SubmissionStatus.Submitted, {
+        templateId: 't-hair',
+        formKey: 'adonai-hair-scalp-history',
+        formName: 'Hair & Scalp History Form',
+        definition: HAIR_AND_SCALP_HISTORY_V1,
+        answers: { treatmentPlan: { planOptions: ['medicalManagement'] } },
+        selectedPackage: submittedPkg,
+        sections: HAIR_AND_SCALP_HISTORY_V1.sections.map((s) => ({
+          key: s.key,
+          title: s.title,
+          clinical: !!s.clinical,
+          canEdit: true,
         })),
       });
       await render(submittedSub, consents(true));
 
+      api.getRevisions.and.returnValue(of([
+        { revisionNumber: 1, changeType: 1, changedBy: 'u-1', changedAt: '2026-12-16T06:00:00Z', answersHash: 'a', selectedPackage: submittedPkg },
+      ]));
+      api.getRevision.and.returnValue(of({
+        revisionNumber: 1,
+        changeType: 1,
+        changedBy: 'u-1',
+        changedAt: '2026-12-16T06:00:00Z',
+        answersHash: 'a',
+        answers: { treatmentPlan: { planOptions: ['medicalManagement'] } },
+        selectedPackage: submittedPkg,
+      }));
+
       const comp = fixture.componentInstance;
+      comp.loadRevisions();
       const pkgService = TestBed.inject(ClinicalFormPackageService);
       spyOn(pkgService, 'setSubmissionPackage').and.callFake((submissionId, templateId, selectedTier) =>
         of({
@@ -912,26 +983,199 @@ describe('ClinicalFormSubmission page', () => {
           name: 'Silver',
           price: 2000,
           isActive: true,
+          treatments: submittedPkg.treatments,
+        },
+        {
+          id: 'golden',
+          name: 'Golden',
+          price: 5500,
+          isActive: true,
           treatments: [
             {
-              key: 'treatmentPlan.planOptions:medicalManagement',
-              label: 'Medical Management',
+              key: 'treatmentPlan.planOptions:prpGfc',
+              label: 'PRP / GFC',
               sectionKey: 'treatmentPlan',
               fieldKey: 'planOptions',
-              optionValue: 'medicalManagement',
+              optionValue: 'prpGfc',
             },
           ],
         },
       ]);
       await settle();
 
+      // Submitted view shows selected package read-only
+      expect(comp.canSelectPackage()).toBeFalse();
+      expect(q('submission-package-summary')?.textContent).toContain('Silver');
+      expect(q('submission-package-summary')?.textContent).toContain('Medical Management');
       const silverCard = el().querySelector<HTMLButtonElement>('[data-package-id="silver"]')!;
-      expect(silverCard.disabled).toBeFalse();
-      silverCard.click();
+      expect(silverCard.disabled).toBeTrue();
+
+      // History table & Revision View display package
+      expect(q('revision-row')?.textContent).toContain('Silver');
+      button('view-revision')!.click();
+      await settle();
+      expect(q('revision-package-summary')?.textContent).toContain('Silver');
+      expect(q('revision-package-summary')?.textContent).toContain('Medical Management');
+
+      // Amending unlocks package selection and updates treatments
+      comp.startAmendment();
+      await settle();
+      expect(comp.canSelectPackage()).toBeTrue();
+      const goldenCard = el().querySelector<HTMLButtonElement>('[data-package-id="golden"]')!;
+      goldenCard.click();
+      await settle();
+      expect(comp.selectedPackage()?.packageName).toBe('Golden');
+      const answers = (comp as any).model.answers();
+      expect(answers.treatmentPlan.planOptions).toContain('prpGfc');
+      expect(answers.treatmentPlan.planOptions).not.toContain('medicalManagement');
+    });
+
+    it('updates state from server-snapshotted response.data and disables selection when Voided', async () => {
+      const voidedSub = submission(DOCTOR, SubmissionStatus.Voided, {
+        templateId: 't-hair',
+        formKey: 'adonai-hair-scalp-history',
+        formName: 'Hair & Scalp History Form',
+        definition: HAIR_AND_SCALP_HISTORY_V1,
+        answers: {},
+        sections: HAIR_AND_SCALP_HISTORY_V1.sections.map((s) => ({
+          key: s.key,
+          title: s.title,
+          clinical: !!s.clinical,
+          canEdit: false,
+        })),
+      });
+      await render(voidedSub, consents(true));
+
+      const comp = fixture.componentInstance;
+      comp.formPackages.set([
+        { id: 'silver', name: 'Silver', price: 2000, isActive: true, treatments: [] },
+      ]);
       await settle();
 
-      expect(comp.selectedPackage()?.packageName).toBe('Silver');
-      expect(button('apply-package-treatments')).toBeNull();
+      const silverCard = el().querySelector<HTMLButtonElement>('[data-package-id="silver"]')!;
+      expect(silverCard.disabled).toBeTrue();
+      expect(comp.canSelectPackage()).toBeFalse();
+    });
+
+    it('switches between Package and Per Sitting modes, shows sittings details, and updates sitting count total', async () => {
+      const hairSub = submission(DOCTOR, SubmissionStatus.Draft, {
+        templateId: 't-hair',
+        formKey: 'adonai-hair-scalp-history',
+        formName: 'Hair & Scalp History Form',
+        definition: HAIR_AND_SCALP_HISTORY_V1,
+        answers: {},
+        sections: HAIR_AND_SCALP_HISTORY_V1.sections.map((s) => ({
+          key: s.key,
+          title: s.title,
+          clinical: !!s.clinical,
+          canEdit: true,
+        })),
+      });
+      await render(hairSub, consents(false));
+
+      const comp = fixture.componentInstance;
+      const pkgService = TestBed.inject(ClinicalFormPackageService);
+      spyOn(pkgService, 'setSubmissionPackage').and.callFake((submissionId, templateId, item, opts) => {
+        if (!item) {
+          return of({ submissionId, templateId, packageId: null, treatments: [] });
+        }
+        const mode = opts?.pricingMode ?? 'package';
+        const count = opts?.sittings ?? 1;
+        const unit = opts?.perSittingPrice ?? item.price;
+        return of({
+          submissionId,
+          templateId,
+          pricingMode: mode,
+          packageId: item.id,
+          packageName: item.name,
+          price: mode === 'sitting' ? unit * count : item.price,
+          sittings: count,
+          perSittingPrice: mode === 'sitting' ? unit : null,
+          treatments: item.treatments,
+        });
+      });
+
+      comp.formPackages.set([
+        {
+          id: 'silver',
+          name: 'Silver',
+          price: 4000,
+          sittings: 4,
+          isActive: true,
+          treatments: [],
+        },
+      ]);
+      comp.formSittings.set([
+        {
+          id: 'prp-sitting',
+          name: 'PRP Single Sitting',
+          price: 1500,
+          sittings: 2,
+          description: 'Single sitting PRP session',
+          isActive: true,
+          treatments: [
+            {
+              key: 'treatmentPlan.planOptions:prpGfc',
+              label: 'PRP / GFC',
+              sectionKey: 'treatmentPlan',
+              fieldKey: 'planOptions',
+              optionValue: 'prpGfc',
+            },
+          ],
+        },
+      ]);
+      await settle();
+
+      // Package mode shows existing packages with sittings badge
+      expect(q('active-packages-grid')).toBeTruthy();
+      expect(q('package-sittings-badge')?.textContent).toContain('4 Sittings');
+      expect(q('active-sittings-grid')).toBeNull();
+
+      // Switch to Per Sitting mode: hides package cards and shows sitting options with sitting count
+      button('mode-sitting')!.click();
+      await settle();
+      expect(q('active-packages-grid')).toBeNull();
+      expect(q('active-sittings-grid')).toBeTruthy();
+      expect(q('sitting-sittings-badge')?.textContent).toContain('2 Sittings');
+
+      // Select sitting option (defaults to configured 2 sittings -> 2 * 1500 = 3000)
+      el().querySelector<HTMLButtonElement>('[data-sitting-id="prp-sitting"]')!.click();
+      await settle();
+      expect(comp.selectedPackage()?.pricingMode).toBe('sitting');
+      expect(comp.selectedPackage()?.sittings).toBe(2);
+      expect(comp.selectedPackage()?.price).toBe(3000);
+      expect(q('sitting-details-panel')).toBeTruthy();
+      expect(q('sitting-total-price')?.textContent).toContain('3,000');
+      expect((comp as any).model.answers().treatmentPlan.planOptions).toContain('prpGfc');
+
+      // Update sitting count to 3: recalculates total 3 * 1500 = 4500
+      const countInput = el().querySelector<HTMLInputElement>('[data-test="sitting-count-input"]')!;
+      countInput.value = '3';
+      countInput.dispatchEvent(new Event('change'));
+      await settle();
+
+      expect(comp.selectedPackage()?.sittings).toBe(3);
+      expect(comp.selectedPackage()?.price).toBe(4500);
+      expect(q('sitting-total-price')?.textContent).toContain('4,500');
+    });
+  });
+
+  describe('post-submission sittings panel', () => {
+    it('does not show sittings panel on draft submissions', async () => {
+      await render(submission(DOCTOR, SubmissionStatus.Draft), consents(true));
+      expect(q('sittings-panel')).toBeNull();
+    });
+
+    it('renders sittings panel on submitted form and accepts visitAppointmentId without context mismatch', async () => {
+      await render(submission(RECEPTIONIST, SubmissionStatus.Submitted), consents(true), {
+        patientId: PATIENT,
+        appointmentId: APPT,
+        visitAppointmentId: 'appt-visit-2',
+      });
+      expect(q('context-mismatch')).toBeNull();
+      expect(q('sittings-panel')).toBeTruthy();
+      expect(fixture.componentInstance.visitAppointmentId()).toBe('appt-visit-2');
+      expect(fixture.componentInstance.canRecordSittings()).toBeTrue();
     });
   });
 });

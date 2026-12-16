@@ -1,0 +1,338 @@
+<div class="card mt-3" data-test="sittings-panel">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <h5 class="mb-0">Treatment Sittings &amp; Billing</h5>
+      @if (effectivePackageName(); as planName) {
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle" data-test="sitting-plan-badge">
+          {{ effectivePricingMode() === 'sitting' ? 'Per Sitting' : 'Package' }}: {{ planName }}
+        </span>
+      }
+      @if (summary(); as s) {
+        <span class="badge bg-light text-dark border" data-test="sitting-progress-badge">
+          @if (effectivePlannedSittings() > 0) {
+            {{ s.completedSittings }} / {{ effectivePlannedSittings() }} Sittings
+          } @else {
+            {{ s.completedSittings }} Sitting(s)
+          }
+        </span>
+      }
+    </div>
+
+    @if (summary(); as s) {
+      <div class="d-flex flex-wrap align-items-center gap-3 small">
+        <span>Billed: <strong data-test="sitting-total-billed">₹{{ s.totalBilled | number:'1.2-2' }}</strong></span>
+        <span class="text-success">Paid: <strong data-test="sitting-total-paid">₹{{ s.totalPaid | number:'1.2-2' }}</strong></span>
+        <span [class.text-danger]="s.remainingBalance > 0" [class.text-muted]="s.remainingBalance === 0">
+          Balance: <strong data-test="sitting-remaining-balance">₹{{ s.remainingBalance | number:'1.2-2' }}</strong>
+        </span>
+        @if (s.packageInvoiceNo) {
+          <span class="badge bg-secondary-subtle text-secondary-emphasis border" data-test="package-invoice-badge">
+            #Inv0000_{{ s.packageInvoiceNo }}
+          </span>
+        }
+        @if (canEdit && !contextBlocked && s.remainingBalance > 0) {
+          <button
+            type="button"
+            class="btn btn-sm btn-outline-success"
+            (click)="togglePaymentForm()"
+            data-test="toggle-installment-payment">
+            {{ showPaymentForm() ? 'Cancel Payment' : 'Pay Balance (₹' + (s.remainingBalance | number:'1.0-2') + ')' }}
+          </button>
+        }
+      </div>
+    }
+  </div>
+
+  <div class="card-body">
+    @if (error(); as err) {
+      <div class="alert alert-danger py-2 d-flex justify-content-between align-items-center" role="alert" data-test="sittings-error">
+        <span>{{ err }}</span>
+        <button type="button" class="btn-close btn-sm" aria-label="Close" (click)="error.set(null)"></button>
+      </div>
+    }
+
+    @if (showPaymentForm() && summary(); as s) {
+      <div class="border rounded bg-light p-3 mb-3" data-test="installment-payment-box">
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-md-4">
+            <label class="form-label small mb-1" for="cf-inst-amount">Installment Amount (₹)</label>
+            <input
+              id="cf-inst-amount"
+              type="number"
+              min="1"
+              [max]="s.remainingBalance"
+              step="0.01"
+              class="form-control form-control-sm"
+              [(ngModel)]="installmentAmount"
+              data-test="installment-amount" />
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small mb-1" for="cf-inst-mode">Payment Mode</label>
+            <select
+              id="cf-inst-mode"
+              class="form-select form-select-sm"
+              [(ngModel)]="installmentMode"
+              data-test="installment-mode">
+              @for (mode of paymentModes; track mode) {
+                <option [value]="mode">{{ mode }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-12 col-md-4 d-flex gap-2">
+            <button
+              type="button"
+              class="btn btn-sm btn-success"
+              [disabled]="!canWrite()"
+              (click)="recordInstallmentPayment()"
+              data-test="submit-installment-payment">
+              @if (saving()) { Saving… } @else { Record Payment }
+            </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" (click)="showPaymentForm.set(false)">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (loading()) {
+      <div class="text-muted small py-2" data-test="sittings-loading">Loading treatment sittings…</div>
+    }
+
+    @if (summary(); as s) {
+      @if (s.sittings.length > 0) {
+        <div class="table-responsive mb-3">
+          <table class="table table-sm table-hover align-middle mb-0" data-test="sittings-table">
+            <thead class="table-light">
+              <tr>
+                <th>Sitting</th>
+                <th>Date</th>
+                <th>Work Done</th>
+                <th class="text-end">Charge</th>
+                <th class="text-end">Paid</th>
+                <th>Invoice</th>
+                @if (canEdit && !contextBlocked) {
+                  <th class="text-end">Action</th>
+                }
+              </tr>
+            </thead>
+            <tbody>
+              @for (entry of s.sittings; track entry.id) {
+                <tr data-test="sitting-row">
+                  <td>
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">
+                      Sitting #{{ entry.sittingNumber }}
+                    </span>
+                  </td>
+                  <td class="text-nowrap">{{ entry.treatmentDate | date: 'dd MMM yyyy' }}</td>
+                  <td>
+                    <div>{{ entry.workDone }}</div>
+                    @if (entry.remarks) {
+                      <small class="text-muted">{{ entry.remarks }}</small>
+                    }
+                  </td>
+                  <td class="text-end">₹{{ entry.chargeAmount | number:'1.2-2' }}</td>
+                  <td class="text-end">
+                    @if (entry.paidAmount > 0) {
+                      <span class="text-success fw-semibold">₹{{ entry.paidAmount | number:'1.2-2' }}</span>
+                      @if (entry.paymentMode) {
+                        <small class="text-muted d-block">{{ entry.paymentMode }}</small>
+                      }
+                    } @else {
+                      <span class="text-muted">₹0.00</span>
+                    }
+                  </td>
+                  <td>
+                    @if (entry.invoiceNo) {
+                      <span class="badge bg-light text-dark border" data-test="sitting-invoice-no">#Inv0000_{{ entry.invoiceNo }}</span>
+                    } @else {
+                      <span class="text-muted">—</span>
+                    }
+                  </td>
+                  @if (canEdit && !contextBlocked) {
+                    <td class="text-end">
+                      @if (deletingEntryId() === entry.id) {
+                        <div class="d-flex gap-1 justify-content-end align-items-center">
+                          <input
+                            type="text"
+                            class="form-control form-control-sm"
+                            style="max-width: 170px"
+                            placeholder="Delete reason *"
+                            [(ngModel)]="deleteReason"
+                            data-test="delete-sitting-reason" />
+                          <button
+                            type="button"
+                            class="btn btn-sm btn-danger"
+                            [disabled]="saving()"
+                            (click)="confirmDelete(entry)"
+                            data-test="confirm-delete-sitting">
+                            Delete
+                          </button>
+                          <button type="button" class="btn btn-sm btn-outline-secondary" (click)="cancelDelete()">
+                            Cancel
+                          </button>
+                        </div>
+                      } @else {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-outline-danger"
+                          (click)="startDelete(entry)"
+                          data-test="delete-sitting-btn">
+                          Remove
+                        </button>
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else if (!loading()) {
+        <p class="text-muted small mb-3" data-test="no-sittings">
+          No sittings recorded yet for this form.
+        </p>
+      }
+    }
+
+    @if (canEdit && !contextBlocked) {
+      <div class="border rounded p-3 bg-body-tertiary" data-test="add-sitting-form">
+        <h6 class="fw-semibold mb-2">
+          Record Sitting #{{ sittingNumber }}
+          @if (effectivePricingMode() === 'package' && summary()?.packageInvoiceId) {
+            <small class="text-muted fw-normal ms-1">(Package already billed — ₹0 default, or record remaining installment)</small>
+          } @else if (effectivePricingMode() === 'package') {
+            <small class="text-muted fw-normal ms-1">(Package billing — enter full or partial upfront payment)</small>
+          } @else if (effectivePricingMode() === 'sitting') {
+            <small class="text-muted fw-normal ms-1">(Per-sitting billing)</small>
+          }
+        </h6>
+
+        @if (exceedsPlannedSittings()) {
+          <div class="alert alert-warning py-1 px-2 small mb-2" data-test="extra-sitting-warning">
+            Sitting #{{ sittingNumber }} exceeds the planned {{ effectivePlannedSittings() }} sitting(s). Enter extra charge below if applicable.
+          </div>
+        }
+
+        @if (effectiveTreatments().length > 0) {
+          <div class="mb-2 d-flex flex-wrap align-items-center gap-1" data-test="treatment-quick-chips">
+            <small class="text-muted me-1">Quick fill:</small>
+            @for (tr of effectiveTreatments(); track tr.key) {
+              <button
+                type="button"
+                class="btn btn-xs btn-outline-secondary py-0 px-2 small"
+                (click)="pickTreatment(tr)"
+                data-test="treatment-chip">
+                + {{ tr.label }}
+              </button>
+            }
+          </div>
+        }
+
+        <div class="row g-2 align-items-end">
+          <div class="col-6 col-md-2">
+            <label class="form-label small mb-1" for="cf-sitting-no">Sitting #</label>
+            <input
+              id="cf-sitting-no"
+              type="number"
+              min="1"
+              class="form-control form-control-sm"
+              [(ngModel)]="sittingNumber"
+              data-test="sitting-number-input" />
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small mb-1" for="cf-sitting-date">Date</label>
+            <input
+              id="cf-sitting-date"
+              type="date"
+              class="form-control form-control-sm"
+              [(ngModel)]="treatmentDate"
+              data-test="sitting-date-input" />
+          </div>
+          <div class="col-12 col-md-4">
+            <label class="form-label small mb-1" for="cf-sitting-appt">Visit / Appointment</label>
+            <select
+              id="cf-sitting-appt"
+              class="form-select form-select-sm"
+              [(ngModel)]="appointmentId"
+              data-test="sitting-appointment-select">
+              <option value="">Latest / Form Visit</option>
+              @for (a of activeAppointments(); track a.appointmentId) {
+                <option [value]="a.appointmentId">
+                  #{{ a.appointmentViewId ?? '—' }} · {{ a.appointmentDate | date: 'dd MMM yyyy' }}@if (a.doctorName) { · {{ a.doctorName }}}
+                </option>
+              }
+            </select>
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small mb-1" for="cf-sitting-charge">Charge (₹)</label>
+            <input
+              id="cf-sitting-charge"
+              type="number"
+              min="0"
+              step="0.01"
+              class="form-control form-control-sm"
+              [(ngModel)]="chargeAmount"
+              data-test="sitting-charge-input" />
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small mb-1" for="cf-sitting-paid">Paid Now (₹)</label>
+            <input
+              id="cf-sitting-paid"
+              type="number"
+              min="0"
+              step="0.01"
+              class="form-control form-control-sm"
+              [(ngModel)]="paidAmount"
+              data-test="sitting-paid-input" />
+          </div>
+
+          <div class="col-12 col-md-5">
+            <label class="form-label small mb-1" for="cf-sitting-work">Work Done <span class="text-danger">*</span></label>
+            <input
+              id="cf-sitting-work"
+              type="text"
+              maxlength="1000"
+              class="form-control form-control-sm"
+              placeholder="e.g. Sitting #2 — Laser session completed"
+              [(ngModel)]="workDone"
+              data-test="sitting-work-input" />
+          </div>
+          <div class="col-12 col-md-3">
+            <label class="form-label small mb-1" for="cf-sitting-remarks">Remarks</label>
+            <input
+              id="cf-sitting-remarks"
+              type="text"
+              maxlength="500"
+              class="form-control form-control-sm"
+              placeholder="Optional notes"
+              [(ngModel)]="remarks"
+              data-test="sitting-remarks-input" />
+          </div>
+          <div class="col-6 col-md-2">
+            <label class="form-label small mb-1" for="cf-sitting-mode">Payment Mode</label>
+            <select
+              id="cf-sitting-mode"
+              class="form-select form-select-sm"
+              [(ngModel)]="paymentMode"
+              data-test="sitting-payment-mode">
+              @for (mode of paymentModes; track mode) {
+                <option [value]="mode">{{ mode }}</option>
+              }
+            </select>
+          </div>
+          <div class="col-6 col-md-2">
+            <button
+              type="button"
+              class="btn btn-sm btn-primary w-100"
+              [disabled]="!canWrite()"
+              (click)="addSitting()"
+              data-test="add-sitting-btn">
+              @if (saving()) { Saving… } @else { Add Sitting }
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+</div>

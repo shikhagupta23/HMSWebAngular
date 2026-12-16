@@ -2,9 +2,13 @@
   <app-pharmacy-header title="Refunds" subtitle="To refund items, open the bill and choose Refund items."></app-pharmacy-header>
 
   <form class="row g-2 mb-3 align-items-center" (submit)="$event.preventDefault(); search()">
-    <div class="col-md-2"><input type="date" class="form-control" aria-label="From" [value]="from()" (change)="from.set($any($event.target).value)" /></div>
-    <div class="col-md-2"><input type="date" class="form-control" aria-label="To" [value]="to()" (change)="to.set($any($event.target).value)" /></div>
-    <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
+    <div class="col-12 col-sm-6 col-md-4">
+      <input type="search" class="form-control form-control-sm" placeholder="Refund #, bill #, reason" aria-label="Search refunds"
+        [value]="term()" (input)="term.set($any($event.target).value)" />
+    </div>
+    <div class="col-6 col-sm-3 col-md-2"><input type="date" class="form-control form-control-sm" aria-label="From" [value]="from()" (change)="from.set($any($event.target).value)" /></div>
+    <div class="col-6 col-sm-3 col-md-2"><input type="date" class="form-control form-control-sm" aria-label="To" [value]="to()" (change)="to.set($any($event.target).value)" /></div>
+    <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary">Search</button></div>
   </form>
 
   <div class="card">

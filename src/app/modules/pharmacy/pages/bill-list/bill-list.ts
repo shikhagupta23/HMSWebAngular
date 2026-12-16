@@ -1,5 +1,5 @@
 import { Component, effect, inject, signal, untracked } from '@angular/core';
-import { Bill, BillStatus } from '../../models/pharmacy.models';
+import { Bill, BillPaymentStatus, BillStatus, PAYMENT_MODES } from '../../models/pharmacy.models';
 import { PagedList } from '../../services/paged-list';
 import { PharmacyAccessService } from '../../services/pharmacy-access-service';
 import { PharmacyApiService } from '../../services/pharmacy-api-service';
@@ -17,17 +17,31 @@ export class BillList {
   readonly ctx = inject(PharmacyContextService);
   readonly access = inject(PharmacyAccessService);
   readonly badge = statusBadge;
+  readonly paymentModes = PAYMENT_MODES;
 
   readonly term = signal('');
   readonly status = signal<BillStatus | ''>('');
+  readonly paymentStatus = signal<BillPaymentStatus | ''>('');
+  readonly paymentMode = signal('');
   readonly from = signal(today());
   readonly to = signal(today());
+  readonly includeDetails = signal(false);
+  readonly expandedId = signal<number | null>(null);
 
   readonly list = new PagedList<Bill>((page, pageSize) => {
     const locationId = this.ctx.locationId();
     if (!locationId) return null;
     return this.api.getBills({
-      locationId, term: this.term().trim(), status: this.status() || null, from: this.from() || null, to: this.to() || null, page, pageSize,
+      locationId,
+      term: this.term().trim(),
+      status: this.status() || null,
+      paymentStatus: this.paymentStatus() || null,
+      paymentMode: this.paymentMode() || null,
+      from: this.from() || null,
+      to: this.to() || null,
+      includeDetails: this.includeDetails(),
+      page,
+      pageSize,
     });
   });
 
@@ -39,6 +53,11 @@ export class BillList {
   }
 
   search(): void {
+    this.expandedId.set(null);
     this.list.load(1);
+  }
+
+  toggleDetails(bill: Bill): void {
+    this.expandedId.set(this.expandedId() === bill.id ? null : bill.id);
   }
 }

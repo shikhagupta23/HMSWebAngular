@@ -85,7 +85,7 @@ describe('ClinicalFormsConfiguration (Hospital Admin dashboard)', () => {
         provideRouter([]),
         { provide: ClinicalFormsApiService, useValue: api },
         { provide: ClinicalFormPackageService, useValue: pkgService },
-        { provide: ClinicalFormsAccessService, useValue: { has: () => false } },
+        { provide: ClinicalFormsAccessService, useValue: { has: (p: string) => p === 'ManageFormPackages' } },
         { provide: ToastService, useValue: toast },
       ],
     }).compileComponents();

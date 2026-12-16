@@ -1,20 +1,44 @@
-@if (activePackages.length > 0 || selectedSnapshot?.packageId) {
+@if (activePackages.length > 0 || activeSittings.length > 0 || selectedSnapshot?.packageId) {
   <div class="card mb-3 border-primary-subtle" data-test="submission-package-panel">
     <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
       <div>
         <h6 class="mb-0">
-          <i class="fa-solid fa-boxes-stacked me-1 text-primary"></i>Treatment Packages
+          <i class="fa-solid fa-boxes-stacked me-1 text-primary"></i>Package / Per Sitting
           <span class="badge bg-light text-muted border ms-1 fw-normal">Optional</span>
         </h6>
         <small class="text-muted">
           @if (readOnly) {
-            Selected treatment package for this form.
+            Selected package or sitting plan for this form.
           } @else {
-            Select an active package below if applicable, or leave unselected.
+            Choose Package or Per Sitting below if applicable, or leave unselected.
           }
         </small>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Pricing mode" data-test="pricing-mode-toggle">
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="mode() === 'package'"
+            [class.btn-outline-primary]="mode() !== 'package'"
+            [disabled]="busy"
+            (click)="switchMode('package')"
+            data-test="mode-package"
+          >
+            Package ({{ activePackages.length }})
+          </button>
+          <button
+            type="button"
+            class="btn"
+            [class.btn-primary]="mode() === 'sitting'"
+            [class.btn-outline-primary]="mode() !== 'sitting'"
+            [disabled]="busy"
+            (click)="switchMode('sitting')"
+            data-test="mode-sitting"
+          >
+            Per Sitting ({{ activeSittings.length }})
+          </button>
+        </div>
         @if (!readOnly && selectedPackageId) {
           <button
             type="button"
@@ -23,7 +47,7 @@
             (click)="clearSelection()"
             data-test="clear-package-selection"
           >
-            No Package (Clear)
+            Clear
           </button>
         }
         @if (canApplySelectedTreatments) {
@@ -34,77 +58,217 @@
             (click)="applyTreatments.emit()"
             data-test="apply-package-treatments"
           >
-            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Apply Package Treatments to Form
+            <i class="fa-solid fa-wand-magic-sparkles me-1"></i>Apply Treatments to Form
           </button>
         }
       </div>
     </div>
 
     <div class="card-body">
-      @if (activePackages.length > 0) {
-        <div class="row g-2" data-test="active-packages-grid">
-          @for (tier of activePackages; track tier.id) {
-            @let isSelected = selectedPackageId === tier.id;
-            <div class="col-12 col-md-4">
-              <button
-                type="button"
-                class="w-100 h-100 text-start card p-3 border"
-                [class.border-primary]="isSelected"
-                [class.bg-primary-subtle]="isSelected"
-                [class.shadow-sm]="isSelected"
-                [disabled]="readOnly || busy"
-                (click)="onCardClick(tier)"
-                data-test="package-option-card"
-                [attr.data-package-id]="tier.id"
-                [attr.aria-pressed]="isSelected"
-              >
-                <div class="d-flex align-items-center justify-content-between gap-2 w-100 mb-1">
-                  <span class="fw-semibold d-flex align-items-center gap-2">
-                    <input
-                      type="radio"
-                      class="form-check-input mt-0"
-                      [checked]="isSelected"
-                      [disabled]="readOnly || busy"
-                      tabindex="-1"
-                      aria-hidden="true"
-                    />
-                    {{ tier.name }}
-                  </span>
-                  <span class="fw-bold text-primary">₹{{ tier.price | number:'1.0-0' }}</span>
-                </div>
-                @if (tier.description) {
-                  <small class="text-muted d-block mb-2">{{ tier.description }}</small>
-                }
-                @if (tier.treatments.length > 0) {
-                  <div class="d-flex flex-wrap gap-1 mt-auto pt-1">
-                    @for (tr of tier.treatments; track tr.key) {
-                      <span class="badge bg-white text-dark border fw-normal">{{ tr.label }}</span>
-                    }
-                  </div>
-                } @else {
-                  <small class="text-muted mt-auto pt-1">No specific treatments linked</small>
-                }
-                <div class="mt-2">
-                  @if (isSelected) {
-                    <span class="badge bg-primary" data-test="package-selected-badge">
-                      <i class="fa-solid fa-check me-1"></i>Selected
-                    </span>
-                  } @else if (!readOnly) {
-                    <span class="badge bg-light text-primary border border-primary-subtle">Click to select</span>
-                  }
-                </div>
-              </button>
-            </div>
-          }
-        </div>
-      } @else if (selectedSnapshot?.packageId) {
-        <div class="d-flex flex-wrap align-items-center gap-2" data-test="submission-package-summary">
-          <span class="badge bg-primary">{{ selectedSnapshot!.packageName }}</span>
+      @if (selectedSnapshot?.packageId && (readOnly || hasSelectedInactiveSnapshot)) {
+        <div class="alert alert-light border py-2 mb-3 d-flex flex-wrap align-items-center gap-2" data-test="submission-package-summary">
+          <span class="small text-muted">
+            {{ snapshotMode === 'sitting' ? 'Selected per sitting:' : 'Selected package:' }}
+          </span>
+          <span class="badge" [class.bg-primary]="snapshotMode === 'package'" [class.bg-info]="snapshotMode === 'sitting'" [class.text-dark]="snapshotMode === 'sitting'">
+            {{ selectedSnapshot!.packageName }}
+          </span>
           <strong>₹{{ selectedSnapshot!.price ?? 0 | number:'1.0-0' }}</strong>
+          @if (selectedSnapshot!.sittings) {
+            <span class="badge bg-light text-dark border" data-test="summary-sittings">
+              {{ selectedSnapshot!.sittings }} {{ selectedSnapshot!.sittings === 1 ? 'Sitting' : 'Sittings' }}
+              @if (snapshotMode === 'sitting' && selectedSnapshot!.perSittingPrice != null) {
+                (₹{{ selectedSnapshot!.perSittingPrice | number:'1.0-0' }} / sitting)
+              }
+            </span>
+          }
+          @if (selectedSnapshot!.selectedAt) {
+            <small class="text-muted">· {{ selectedSnapshot!.selectedAt | date: 'dd MMM yyyy, HH:mm' }}</small>
+          }
           @for (tr of selectedSnapshot!.treatments; track tr.key) {
             <span class="badge bg-light text-dark border">{{ tr.label }}</span>
           }
         </div>
+      }
+
+      @if (mode() === 'package') {
+        @if (activePackages.length > 0) {
+          <div class="row g-2" data-test="active-packages-grid">
+            @for (tier of activePackages; track tier.id) {
+              @let isSelected = selectedPackageId === tier.id && snapshotMode === 'package';
+              <div class="col-12 col-md-4">
+                <button
+                  type="button"
+                  class="w-100 h-100 text-start card p-3 border"
+                  [class.border-primary]="isSelected"
+                  [class.bg-primary-subtle]="isSelected"
+                  [class.shadow-sm]="isSelected"
+                  [disabled]="readOnly || busy"
+                  (click)="onPackageCardClick(tier)"
+                  data-test="package-option-card"
+                  [attr.data-package-id]="tier.id"
+                  [attr.aria-pressed]="isSelected"
+                >
+                  <div class="d-flex align-items-center justify-content-between gap-2 w-100 mb-1">
+                    <span class="fw-semibold d-flex align-items-center gap-2">
+                      <input
+                        type="radio"
+                        class="form-check-input mt-0"
+                        [checked]="isSelected"
+                        [disabled]="readOnly || busy"
+                        tabindex="-1"
+                        aria-hidden="true"
+                      />
+                      {{ tier.name }}
+                    </span>
+                    <span class="fw-bold text-primary">₹{{ tier.price | number:'1.0-0' }}</span>
+                  </div>
+                  @if (tier.sittings) {
+                    <div class="mb-1">
+                      <span class="badge bg-secondary-subtle text-secondary-emphasis border" data-test="package-sittings-badge">
+                        <i class="fa-solid fa-calendar-check me-1"></i>{{ tier.sittings }} {{ tier.sittings === 1 ? 'Sitting' : 'Sittings' }}
+                      </span>
+                    </div>
+                  }
+                  @if (tier.description) {
+                    <small class="text-muted d-block mb-2">{{ tier.description }}</small>
+                  }
+                  @if (tier.treatments.length > 0) {
+                    <div class="d-flex flex-wrap gap-1 mt-auto pt-1">
+                      @for (tr of tier.treatments; track tr.key) {
+                        <span class="badge bg-white text-dark border fw-normal">{{ tr.label }}</span>
+                      }
+                    </div>
+                  } @else {
+                    <small class="text-muted mt-auto pt-1">No specific treatments linked</small>
+                  }
+                  <div class="mt-2">
+                    @if (isSelected) {
+                      <span class="badge bg-primary" data-test="package-selected-badge">
+                        <i class="fa-solid fa-check me-1"></i>Selected
+                      </span>
+                    } @else if (!readOnly) {
+                      <span class="badge bg-light text-primary border border-primary-subtle">Click to select</span>
+                    }
+                  </div>
+                </button>
+              </div>
+            }
+          </div>
+        } @else {
+          <div class="text-muted small py-2" data-test="no-active-packages">
+            No packages configured for this form. Switch to <strong>Per Sitting</strong> if available.
+          </div>
+        }
+      } @else {
+        @if (activeSittings.length > 0) {
+          <div class="row g-2" data-test="active-sittings-grid">
+            @for (sit of activeSittings; track sit.id) {
+              @let isSelected = selectedPackageId === sit.id && snapshotMode === 'sitting';
+              <div class="col-12 col-md-4">
+                <button
+                  type="button"
+                  class="w-100 h-100 text-start card p-3 border"
+                  [class.border-info]="isSelected"
+                  [class.bg-info-subtle]="isSelected"
+                  [class.shadow-sm]="isSelected"
+                  [disabled]="readOnly || busy"
+                  (click)="onSittingCardClick(sit)"
+                  data-test="sitting-option-card"
+                  [attr.data-sitting-id]="sit.id"
+                  [attr.aria-pressed]="isSelected"
+                >
+                  <div class="d-flex align-items-center justify-content-between gap-2 w-100 mb-1">
+                    <span class="fw-semibold d-flex align-items-center gap-2">
+                      <input
+                        type="radio"
+                        class="form-check-input mt-0"
+                        [checked]="isSelected"
+                        [disabled]="readOnly || busy"
+                        tabindex="-1"
+                        aria-hidden="true"
+                      />
+                      {{ sit.name }}
+                    </span>
+                    <span class="fw-bold text-info-emphasis">₹{{ sit.price | number:'1.0-0' }} <small class="fw-normal">/ sitting</small></span>
+                  </div>
+                  @let sitCount = sit.sittings ?? 1;
+                  <div class="mb-1">
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis border" data-test="sitting-sittings-badge">
+                      <i class="fa-solid fa-calendar-check me-1"></i>{{ sitCount }} {{ sitCount === 1 ? 'Sitting' : 'Sittings' }}
+                      @if (sitCount > 1) {
+                        · Total ₹{{ sit.price * sitCount | number:'1.0-0' }}
+                      }
+                    </span>
+                  </div>
+                  @if (sit.description) {
+                    <small class="text-muted d-block mb-2">{{ sit.description }}</small>
+                  }
+                  @if (sit.treatments.length > 0) {
+                    <div class="d-flex flex-wrap gap-1 mt-auto pt-1">
+                      @for (tr of sit.treatments; track tr.key) {
+                        <span class="badge bg-white text-dark border fw-normal">{{ tr.label }}</span>
+                      }
+                    </div>
+                  } @else {
+                    <small class="text-muted mt-auto pt-1">No specific treatments linked</small>
+                  }
+                  <div class="mt-2">
+                    @if (isSelected) {
+                      <span class="badge bg-info text-dark" data-test="sitting-selected-badge">
+                        <i class="fa-solid fa-check me-1"></i>Selected
+                      </span>
+                    } @else if (!readOnly) {
+                      <span class="badge bg-light text-info-emphasis border border-info-subtle">Click to select</span>
+                    }
+                  </div>
+                </button>
+              </div>
+            }
+          </div>
+
+          @if (selectedSitting || (selectedSnapshot?.packageId && snapshotMode === 'sitting')) {
+            <div class="border rounded p-3 mt-3 bg-light-subtle" data-test="sitting-details-panel">
+              <div class="row g-3 align-items-center">
+                <div class="col-md-4">
+                  <div class="small text-muted">Selected Sitting Option</div>
+                  <div class="fw-semibold">{{ selectedSitting?.name ?? selectedSnapshot?.packageName }}</div>
+                  <small class="text-muted">₹{{ activeSittingUnitPrice | number:'1.0-0' }} per sitting</small>
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label small fw-semibold mb-1" for="cf-sitting-count">
+                    Sittings Count / Sitting #
+                  </label>
+                  <input
+                    id="cf-sitting-count"
+                    type="number"
+                    min="1"
+                    step="1"
+                    class="form-control form-control-sm"
+                    style="max-width: 10rem"
+                    [value]="sittingCount()"
+                    [disabled]="readOnly || busy"
+                    (change)="onSittingCountChange($any($event.target).value)"
+                    data-test="sitting-count-input"
+                  />
+                </div>
+                <div class="col-md-4 text-md-end">
+                  <div class="small text-muted">Sitting Total</div>
+                  <div class="fs-5 fw-bold text-primary" data-test="sitting-total-price">
+                    ₹{{ activeSittingTotalPrice | number:'1.0-0' }}
+                  </div>
+                  <small class="text-muted">
+                    {{ sittingCount() }} {{ sittingCount() === 1 ? 'sitting' : 'sittings' }} × ₹{{ activeSittingUnitPrice | number:'1.0-0' }}
+                  </small>
+                </div>
+              </div>
+            </div>
+          }
+        } @else {
+          <div class="text-muted small py-2" data-test="no-active-sittings">
+            No per-sitting options configured for this form.
+          </div>
+        }
       }
     </div>
   </div>

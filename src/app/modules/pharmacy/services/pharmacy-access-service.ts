@@ -76,12 +76,13 @@ export class PharmacyAccessService {
   }
 
   can(permission: PharmacyPermission): boolean {
-    return this.state().permissions.includes(permission);
+    const granted = this.state().permissions;
+    return granted.includes('*' as PharmacyPermission) || granted.includes(permission);
   }
 
   canAny(...permissions: PharmacyPermission[]): boolean {
     const granted = this.state().permissions;
-    return permissions.some((p) => granted.includes(p));
+    return granted.includes('*' as PharmacyPermission) || permissions.some((p) => granted.includes(p));
   }
 
   reset(): void {

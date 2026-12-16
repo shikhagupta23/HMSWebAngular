@@ -52,6 +52,11 @@
                 <label class="form-label" for="sup-pin">PIN code</label>
                 <input id="sup-pin" class="form-control" name="postalCode" maxlength="20" [(ngModel)]="f.postalCode" />
               </div>
+              <div class="col-md-6">
+                <label class="form-label" for="sup-scheme">Scheme</label>
+                <input id="sup-scheme" class="form-control" name="scheme" maxlength="250"
+                  placeholder="e.g. 10+1 Free, 5% Cash Discount" [(ngModel)]="f.scheme" />
+              </div>
               <div class="col-12">
                 <div class="form-check">
                   <input id="sup-active" type="checkbox" class="form-check-input" name="isActive" [(ngModel)]="f.isActive" />
@@ -74,7 +79,7 @@
 
   <form class="row g-2 mb-3" (submit)="$event.preventDefault(); search()">
     <div class="col-md-5">
-      <input type="search" class="form-control" placeholder="Search suppliers" aria-label="Search suppliers"
+      <input type="search" class="form-control" placeholder="Search suppliers or scheme" aria-label="Search suppliers"
         [value]="term()" (input)="term.set($any($event.target).value)" />
     </div>
     <div class="col-md-3">
@@ -98,6 +103,7 @@
               <th scope="col">GSTIN</th>
               <th scope="col">Drug licence</th>
               <th scope="col">City</th>
+              <th scope="col">Scheme</th>
               <th scope="col">Status</th>
               <th scope="col" class="text-end">Actions</th>
             </tr>
@@ -113,6 +119,7 @@
                 <td>{{ s.taxNumber || '—' }}</td>
                 <td>{{ s.drugLicenseNumber || '—' }}</td>
                 <td>{{ s.city || '—' }}</td>
+                <td>{{ s.scheme || '—' }}</td>
                 <td><span class="badge" [class]="s.isActive ? 'bg-success' : 'bg-secondary'">{{ s.isActive ? 'Active' : 'Inactive' }}</span></td>
                 <td class="text-end"><button type="button" class="btn btn-sm btn-outline-primary" (click)="edit(s)">Edit</button></td>
               </tr>

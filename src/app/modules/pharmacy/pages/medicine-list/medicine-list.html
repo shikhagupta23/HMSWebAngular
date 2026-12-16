@@ -53,6 +53,7 @@
                 <td class="text-end">{{ m.reorderLevel | number: '1.0-3' }}</td>
                 <td><span class="badge" [class]="m.isActive ? 'bg-success' : 'bg-secondary'">{{ m.isActive ? 'Active' : 'Inactive' }}</span></td>
                 <td class="text-end text-nowrap">
+                  <a [routerLink]="['/pharmacy/medicines', m.id, 'history']" class="btn btn-sm btn-outline-info me-1">360°</a>
                   @if (access.can('Pharmacy.Medicines.Manage')) {
                     <a [routerLink]="['/pharmacy/medicines', m.id]" class="btn btn-sm btn-outline-primary me-1">Edit</a>
                     <button type="button" class="btn btn-sm" [class]="m.isActive ? 'btn-outline-danger' : 'btn-outline-success'"

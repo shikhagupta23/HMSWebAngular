@@ -10,6 +10,7 @@ import { GenderPipe } from './pipe/gender-pipe';
 import { Asidebar } from './components/asidebar/asidebar';
 import { AdminSidebar } from './components/admin-sidebar/admin-sidebar';
 import { Invoice } from './components/invoice/invoice';
+import { PharmacyDashboardSection } from './components/pharmacy-dashboard-section/pharmacy-dashboard-section';
 import { OnlyCharacters } from './directives/only-characters';
 
 
@@ -24,6 +25,7 @@ import { OnlyCharacters } from './directives/only-characters';
     Asidebar,
     AdminSidebar,
     Invoice,
+    PharmacyDashboardSection,
     OnlyCharacters,    
   ],
   imports: [
@@ -42,6 +44,7 @@ import { OnlyCharacters } from './directives/only-characters';
     GenderPipe,
     AdminSidebar,
     Invoice,
+    PharmacyDashboardSection,
     OnlyCharacters
   ]
 })

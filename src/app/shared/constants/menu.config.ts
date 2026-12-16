@@ -126,6 +126,13 @@ export const MENU_ITEMS: MenuItem[] = [
         pharmacyPermissions: ["Pharmacy.Inventory.View"]
       },
       {
+        label: "Expiry Monitor",
+        icon: "fa-solid fa-calendar-xmark",
+        route: "/pharmacy/expiry",
+        roles: ["Admin", "Pharmacist", "Receptionist", "Doctor"],
+        pharmacyPermissions: ["Pharmacy.Inventory.View", "Pharmacy.Reports.View"]
+      },
+      {
         label: "Purchases",
         icon: "fa-solid fa-cart-flatbed",
         route: "/pharmacy/purchases",
@@ -145,6 +152,13 @@ export const MENU_ITEMS: MenuItem[] = [
         route: "/pharmacy/medicines",
         roles: ["Admin", "Pharmacist", "Receptionist", "Doctor"],
         pharmacyPermissions: ["Pharmacy.Medicines.View", "Pharmacy.Medicines.Manage"]
+      },
+      {
+        label: "Medicine Sales",
+        icon: "fa-solid fa-chart-column",
+        route: "/pharmacy/reports/medicine-sales",
+        roles: ["Admin", "Pharmacist", "Receptionist"],
+        pharmacyPermissions: ["Pharmacy.Reports.View", "Pharmacy.Billing.View"]
       },
       {
         label: "Locations",

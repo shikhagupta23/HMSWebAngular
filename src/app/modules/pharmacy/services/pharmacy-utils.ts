@@ -45,11 +45,17 @@ export function statusBadge(status: string | null | undefined): string {
     case 'Paid':
     case 'Received':
     case 'Saleable':
+    case 'IN_DATE':
+    case 'Purchase':
       return 'bg-success';
     case 'Draft':
     case 'Partial':
     case 'PartiallyRefunded':
     case 'Quarantined':
+    case 'EXPIRING_SOON':
+    case 'EXPIRES_TODAY':
+    case 'Adjustment':
+    case 'StatusChange':
       return 'bg-warning text-dark';
     case 'Cancelled':
     case 'Unpaid':
@@ -57,7 +63,12 @@ export function statusBadge(status: string | null | undefined): string {
     case 'Damaged':
     case 'Recalled':
     case 'Blocked':
+    case 'EXPIRED':
+    case 'SaleCancellation':
+    case 'Refund':
       return 'bg-danger';
+    case 'Sale':
+      return 'bg-primary';
     default:
       return 'bg-secondary';
   }

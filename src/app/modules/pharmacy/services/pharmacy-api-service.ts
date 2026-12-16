@@ -12,23 +12,35 @@ import {
   BillPreview,
   BillRequest,
   CancelBillRequest,
+  ExpiryBatch,
+  ExpiryQuery,
+  ExpirySummary,
   InventoryQuery,
   InventorySummary,
   LedgerEntry,
   LedgerQuery,
   LocationSaveRequest,
   Medicine,
+  MedicineHistoryEvent,
+  MedicineHistoryQuery,
   MedicineListQuery,
+  MedicineOverview,
+  MedicineSaleHistory,
+  MedicineSalesQuery,
+  MedicineSalesSummary,
   MedicineSaveRequest,
   MedicineSearchResult,
   PageQuery,
   Paged,
   PharmacyAccess,
   PharmacyApiResponse,
+  PharmacyDashboard,
+  PharmacyDashboardQuery,
   PharmacyLocation,
   Purchase,
   PurchaseListQuery,
   PurchaseSaveRequest,
+  PurchaseSchemeRequest,
   Refund,
   RefundListQuery,
   RefundRequest,
@@ -119,6 +131,21 @@ export class PharmacyApiService {
     return this.get(this.urls.MEDICINE_SEARCH, { term, locationId, limit }, true);
   }
 
+  getMedicineOverview(
+    medicineId: number,
+    query?: { locationId?: number | null; from?: string | null; to?: string | null },
+  ): Observable<MedicineOverview> {
+    return this.get(this.urls.MEDICINE_OVERVIEW(medicineId), query);
+  }
+
+  getMedicineHistory(medicineId: number, query: MedicineHistoryQuery): Observable<Paged<MedicineHistoryEvent>> {
+    return this.getPaged(this.urls.MEDICINE_HISTORY(medicineId), query);
+  }
+
+  getMedicineSalesByMedicine(medicineId: number, query: Omit<MedicineSalesQuery, 'medicineId'>): Observable<Paged<MedicineSaleHistory>> {
+    return this.getPaged(this.urls.MEDICINE_SALES(medicineId), query);
+  }
+
   // ------------------------------------------------------------------ suppliers
 
   getSuppliers(query: SupplierListQuery): Observable<Paged<Supplier>> {
@@ -165,6 +192,10 @@ export class PharmacyApiService {
     return this.post(this.urls.PURCHASE_CANCEL(id), {});
   }
 
+  updatePurchaseScheme(id: number, request: PurchaseSchemeRequest): Observable<Purchase> {
+    return this.unwrap(this.http.patch<PharmacyApiResponse<Purchase>>(this.urls.PURCHASE_SCHEME(id), request));
+  }
+
   // ------------------------------------------------------------------ inventory
 
   getInventory(query: InventoryQuery): Observable<Paged<InventorySummary>> {
@@ -185,6 +216,10 @@ export class PharmacyApiService {
 
   getExpired(locationId: number, page: PageQuery): Observable<Paged<Batch>> {
     return this.getPaged(this.urls.INVENTORY_EXPIRED, { locationId, ...page });
+  }
+
+  getExpiryBatches(query: ExpiryQuery): Observable<Paged<ExpiryBatch>> {
+    return this.getPaged(this.urls.INVENTORY_EXPIRY, query);
   }
 
   getLedger(query: LedgerQuery): Observable<Paged<LedgerEntry>> {
@@ -256,6 +291,28 @@ export class PharmacyApiService {
 
   getStockValuation(locationId: number): Observable<StockValuation> {
     return this.get(this.urls.REPORT_STOCK_VALUATION, { locationId });
+  }
+
+  getExpirySummary(query?: { locationId?: number | null; pastDays?: number; upcomingDays?: number }): Observable<ExpirySummary> {
+    return this.get(this.urls.REPORT_EXPIRY_SUMMARY, query);
+  }
+
+  getMedicineSales(query: MedicineSalesQuery): Observable<Paged<MedicineSaleHistory>> {
+    return this.getPaged(this.urls.REPORT_MEDICINE_SALES, query);
+  }
+
+  getMedicineSalesSummary(query?: {
+    locationId?: number | null;
+    medicineId?: number | null;
+    from?: string | null;
+    to?: string | null;
+    top?: number;
+  }): Observable<MedicineSalesSummary> {
+    return this.get(this.urls.REPORT_MEDICINE_SALES_SUMMARY, query);
+  }
+
+  getDashboard(query?: PharmacyDashboardQuery): Observable<PharmacyDashboard> {
+    return this.get(this.urls.REPORT_DASHBOARD, query);
   }
 
   // ------------------------------------------------------------------ plumbing

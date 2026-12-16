@@ -57,9 +57,8 @@ export class ClinicalFormsConfiguration implements OnInit {
   readonly actionError = signal<{ templateId: string; message: string } | null>(null);
 
   readonly allowAdminPackageChange = signal(false);
-  readonly canChangePackage = computed(
-    () => this.allowAdminPackageChange() || !!this.accessService?.has('ManageFormPackages'),
-  );
+  /** Authoritative SuperAdmin gate from getMyHospitalFormPackages (ManageFormPackages only marks Admin + feature grant). */
+  readonly canChangePackage = computed(() => this.allowAdminPackageChange());
 
   readonly preview = signal<{ templateId: string; formName: string; versionNumber: number; definition: FormDefinition; customized: boolean } | null>(null);
   readonly previewError = signal<string | null>(null);
@@ -74,6 +73,7 @@ export class ClinicalFormsConfiguration implements OnInit {
         r.form.formKey,
         r.form.description ?? '',
         ...(r.packageConfig?.effectivePackages ?? []).map((p) => p.name),
+        ...(r.packageConfig?.effectiveSittings ?? []).map((s) => s.name),
       ].some((v) => v.toLowerCase().includes(term)));
   });
 

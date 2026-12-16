@@ -3,7 +3,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, switchMap } from 'rxjs/operators';
 import { ToastService } from '../../../../shared/services/toast-service';
-import { Medicine, MedicineSearchResult, MedicineUnit, Purchase, PurchaseSaveRequest, Supplier } from '../../models/pharmacy.models';
+import { Medicine, MedicineSearchResult, MedicineUnit, Purchase, PurchaseSaveRequest, PurchaseSchemeRequest, Supplier } from '../../models/pharmacy.models';
 import { PharmacyApiService } from '../../services/pharmacy-api-service';
 import { PharmacyContextService } from '../../services/pharmacy-context-service';
 import { PharmacyError, toPharmacyError } from '../../services/pharmacy-error';
@@ -30,6 +30,8 @@ interface Header {
   supplierId: number | null;
   supplierInvoiceNumber: string;
   invoiceDate: string;
+  scheme: string;
+  updateSupplierScheme: boolean;
   notes: string;
 }
 
@@ -53,7 +55,22 @@ export class PurchaseEditor implements OnInit {
   readonly id = signal<number | null>(null);
   readonly purchase = signal<Purchase | null>(null);
   readonly suppliers = signal<Supplier[]>([]);
-  readonly header = signal<Header>({ supplierId: null, supplierInvoiceNumber: '', invoiceDate: today(), notes: '' });
+  readonly header = signal<Header>({
+    supplierId: null,
+    supplierInvoiceNumber: '',
+    invoiceDate: today(),
+    scheme: '',
+    updateSupplierScheme: false,
+    notes: '',
+  });
+  readonly supplierDefaultScheme = computed(() => {
+    const supplierId = this.header().supplierId;
+    if (!supplierId) return null;
+    const selected = this.suppliers().find((s) => s.id === Number(supplierId));
+    if (selected) return selected.scheme ?? null;
+    const p = this.purchase();
+    return p && p.supplierId === Number(supplierId) ? (p.supplierScheme ?? null) : null;
+  });
   readonly lines = signal<Line[]>([]);
   readonly loading = signal(false);
   readonly loadError = signal<PharmacyError | null>(null);
@@ -61,6 +78,7 @@ export class PurchaseEditor implements OnInit {
   readonly error = signal<PharmacyError | null>(null);
 
   readonly isDraft = computed(() => this.id() === null || this.purchase()?.status === 'Draft');
+  readonly canEditScheme = computed(() => this.purchase()?.status !== 'Cancelled');
   /** A saved purchase keeps its own location; a new one is created in the selected location. */
   readonly locationId = computed(() => this.purchase()?.pharmacyLocationId ?? this.ctx.locationId());
   readonly locationName = computed(() => this.ctx.allLocations().find((l) => l.id === this.locationId())?.name ?? '');
@@ -106,12 +124,23 @@ export class PurchaseEditor implements OnInit {
       });
   }
 
+  onSupplierChange(supplierId: number | null): void {
+    const selected = supplierId ? this.suppliers().find((s) => s.id === Number(supplierId)) : undefined;
+    this.header.update((h) => ({
+      ...h,
+      supplierId,
+      scheme: selected?.scheme ?? '',
+    }));
+  }
+
   private show(purchase: Purchase, medicines: Medicine[]): void {
     this.purchase.set(purchase);
     this.header.set({
       supplierId: purchase.supplierId,
       supplierInvoiceNumber: purchase.supplierInvoiceNumber ?? '',
       invoiceDate: (purchase.invoiceDate ?? '').slice(0, 10),
+      scheme: purchase.scheme ?? '',
+      updateSupplierScheme: false,
       notes: purchase.notes ?? '',
     });
     this.lines.set(
@@ -189,6 +218,8 @@ export class PurchaseEditor implements OnInit {
       supplierId: Number(header.supplierId),
       supplierInvoiceNumber: textOrNull(header.supplierInvoiceNumber),
       invoiceDate: header.invoiceDate || null,
+      scheme: textOrNull(header.scheme),
+      updateSupplierScheme: header.updateSupplierScheme,
       notes: textOrNull(header.notes),
       items: this.lines().map((line) => ({
         medicineId: line.medicineId,
@@ -260,14 +291,50 @@ export class PurchaseEditor implements OnInit {
     });
   }
 
+  saveScheme(): void {
+    const id = this.id();
+    if (id === null || this.busy() || this.purchase()?.status !== 'Received') return;
+    const header = this.header();
+    const request: PurchaseSchemeRequest = {
+      scheme: textOrNull(header.scheme),
+      updateSupplierScheme: header.updateSupplierScheme,
+    };
+    this.run(this.api.updatePurchaseScheme(id, request), (purchase) => {
+      this.toast.success('Scheme updated.');
+      this.syncPurchaseScheme(purchase);
+    });
+  }
+
+  private syncPurchaseScheme(purchase: Purchase): void {
+    this.purchase.update((prev) => ({
+      ...purchase,
+      items: purchase.items ?? prev?.items,
+    }));
+    if (purchase.supplierScheme !== undefined) {
+      this.suppliers.update((list) =>
+        list.map((s) => (s.id === purchase.supplierId ? { ...s, scheme: purchase.supplierScheme ?? null } : s)),
+      );
+    }
+    this.header.update((h) => ({
+      ...h,
+      scheme: purchase.scheme ?? '',
+      updateSupplierScheme: false,
+    }));
+  }
+
   private afterSave(purchase: Purchase): void {
     if (this.id() === null) {
       this.router.navigate(['/pharmacy/purchases', purchase.id], { replaceUrl: true });
       this.id.set(purchase.id);
     }
+    if (purchase.supplierScheme !== undefined) {
+      this.suppliers.update((list) =>
+        list.map((s) => (s.id === purchase.supplierId ? { ...s, scheme: purchase.supplierScheme ?? null } : s)),
+      );
+    }
     if (purchase.status === 'Draft' && purchase.items) {
       // Keep the unit lists already on screen; only the server-computed values change.
-      this.purchase.set(purchase);
+      this.syncPurchaseScheme(purchase);
     } else {
       this.load();
     }

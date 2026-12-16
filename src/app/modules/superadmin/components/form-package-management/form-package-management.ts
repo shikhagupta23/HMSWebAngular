@@ -5,10 +5,12 @@ import { ToastService } from '../../../../shared/services/toast-service';
 import {
   ClinicalFormPackageConfig,
   ClinicalFormPackageTier,
+  ClinicalFormSittingOption,
   FormDefinition,
   HospitalFormPackagePermission,
   TemplateVersionStatus,
 } from '../../../doctor/modules/clinical-forms/models/clinical-forms.models';
+import { SavedFormPricingConfig } from '../../../doctor/modules/clinical-forms/renderer/clinical-form-package-tiers-editor/clinical-form-package-tiers-editor';
 import { ClinicalFormPackageService } from '../../../doctor/modules/clinical-forms/services/clinical-form-package.service';
 import { toClinicalFormsError } from '../../../doctor/modules/clinical-forms/services/clinical-forms-error';
 import { FormBuilderApiService } from '../../form-builder/form-builder-api.service';
@@ -18,6 +20,7 @@ import { AssignPackageService, HospitalDropdown } from '../../services/assign-pa
 export interface SuperAdminFormPackageRow {
   template: FormTemplateSummary;
   packages: ClinicalFormPackageTier[];
+  sittings: ClinicalFormSittingOption[];
   updatedAt: string | null;
 }
 
@@ -68,6 +71,7 @@ export class FormPackageManagement implements OnInit {
         return {
           template,
           packages: cfg?.packages ?? [],
+          sittings: cfg?.sittings ?? [],
           updatedAt: cfg?.updatedAt ?? null,
         };
       });
@@ -82,6 +86,7 @@ export class FormPackageManagement implements OnInit {
         row.template.formKey,
         row.template.specialty,
         ...row.packages.map((p) => p.name),
+        ...row.sittings.map((s) => s.name),
       ].some((v) => v.toLowerCase().includes(term)),
     );
   });
@@ -108,7 +113,7 @@ export class FormPackageManagement implements OnInit {
   });
 
   readonly configuredFormsCount = computed(
-    () => this.formRows().filter((r) => r.packages.length > 0).length,
+    () => this.formRows().filter((r) => r.packages.length > 0 || r.sittings.length > 0).length,
   );
   readonly totalTiersCount = computed(() =>
     this.formRows().reduce((sum, r) => sum + r.packages.length, 0),
@@ -185,12 +190,12 @@ export class FormPackageManagement implements OnInit {
     this.editingDefinition.set(null);
   }
 
-  saveFormPackages(packages: ClinicalFormPackageTier[]): void {
+  saveFormPackages(payload: SavedFormPricingConfig): void {
     const row = this.editingRow();
     if (!row || this.editorSaving()) return;
 
     this.editorSaving.set(true);
-    this.pkgService.saveFormPackageConfig(row.template.id, packages).subscribe({
+    this.pkgService.saveFormPackageConfig(row.template.id, payload.packages, payload.sittings).subscribe({
       next: (saved) => {
         this.configs.update((current) => {
           const rest = current.filter((c) => c.templateId !== row.template.id);
@@ -199,14 +204,18 @@ export class FormPackageManagement implements OnInit {
         this.editingRow.set({
           template: row.template,
           packages: saved.packages,
+          sittings: saved.sittings ?? payload.sittings,
           updatedAt: saved.updatedAt ?? null,
         });
         this.editorSaving.set(false);
-        this.toast.success(`Saved ${saved.packages.length} package(s) for ${row.template.formName}.`);
+        this.toast.success(
+          `Saved ${saved.packages.length} package(s) and ${(saved.sittings ?? payload.sittings).length} sitting option(s) for ${row.template.formName}.`,
+        );
       },
       error: (err) => {
         this.editorSaving.set(false);
-        this.toast.error(toClinicalFormsError(err).message);
+        const cfErr = toClinicalFormsError(err);
+        this.toast.error(cfErr.errors.length > 0 ? cfErr.errors.map((e) => e.message).join(' ') : cfErr.message);
       },
     });
   }
@@ -234,7 +243,8 @@ export class FormPackageManagement implements OnInit {
       },
       error: (err) => {
         this.setHospitalPending(row.hospitalId, false);
-        this.toast.error(toClinicalFormsError(err).message);
+        const cfErr = toClinicalFormsError(err);
+        this.toast.error(cfErr.errors.length > 0 ? cfErr.errors.map((e) => e.message).join(' ') : cfErr.message);
       },
     });
   }

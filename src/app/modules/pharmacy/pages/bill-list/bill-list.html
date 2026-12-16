@@ -5,13 +5,13 @@
     }
   </app-pharmacy-header>
 
-  <form class="row g-2 mb-3" (submit)="$event.preventDefault(); search()">
-    <div class="col-md-4">
-      <input type="search" class="form-control" placeholder="Bill number, customer name or phone" aria-label="Search bills"
+  <form class="row g-2 mb-3 align-items-end" (submit)="$event.preventDefault(); search()">
+    <div class="col-12 col-md-4 col-lg-3">
+      <input type="search" class="form-control form-control-sm" placeholder="Bill #, customer, phone, patient ID, Rx" aria-label="Search bills"
         [value]="term()" (input)="term.set($any($event.target).value)" />
     </div>
-    <div class="col-md-2">
-      <select class="form-select" aria-label="Status" [value]="status()" (change)="status.set($any($event.target).value); search()">
+    <div class="col-6 col-sm-4 col-lg-2">
+      <select class="form-select form-select-sm" aria-label="Status" [value]="status()" (change)="status.set($any($event.target).value); search()">
         <option value="">All statuses</option>
         <option value="Posted">Posted</option>
         <option value="PartiallyRefunded">Partially refunded</option>
@@ -19,9 +19,30 @@
         <option value="Cancelled">Cancelled</option>
       </select>
     </div>
-    <div class="col-md-2"><input type="date" class="form-control" aria-label="From" [value]="from()" (change)="from.set($any($event.target).value)" /></div>
-    <div class="col-md-2"><input type="date" class="form-control" aria-label="To" [value]="to()" (change)="to.set($any($event.target).value)" /></div>
-    <div class="col-auto"><button type="submit" class="btn btn-outline-primary">Search</button></div>
+    <div class="col-6 col-sm-4 col-lg-2">
+      <select class="form-select form-select-sm" aria-label="Payment status" [value]="paymentStatus()" (change)="paymentStatus.set($any($event.target).value); search()">
+        <option value="">All payments</option>
+        <option value="Paid">Paid</option>
+        <option value="Partial">Partial</option>
+        <option value="Unpaid">Unpaid</option>
+      </select>
+    </div>
+    <div class="col-6 col-sm-4 col-lg-1">
+      <select class="form-select form-select-sm" aria-label="Payment mode" [value]="paymentMode()" (change)="paymentMode.set($any($event.target).value); search()">
+        <option value="">Mode</option>
+        @for (m of paymentModes; track m) { <option [value]="m">{{ m }}</option> }
+      </select>
+    </div>
+    <div class="col-6 col-sm-4 col-lg-1"><input type="date" class="form-control form-control-sm" aria-label="From" [value]="from()" (change)="from.set($any($event.target).value)" /></div>
+    <div class="col-6 col-sm-4 col-lg-1"><input type="date" class="form-control form-control-sm" aria-label="To" [value]="to()" (change)="to.set($any($event.target).value)" /></div>
+    <div class="col-auto">
+      <div class="form-check">
+        <input id="bill-details" type="checkbox" class="form-check-input" [checked]="includeDetails()"
+          (change)="includeDetails.set($any($event.target).checked); search()" />
+        <label class="form-check-label small" for="bill-details">With items</label>
+      </div>
+    </div>
+    <div class="col-auto"><button type="submit" class="btn btn-sm btn-outline-primary">Search</button></div>
   </form>
 
   <div class="card">
@@ -43,7 +64,10 @@
           <tbody>
             @for (b of list.items(); track b.id) {
               <tr>
-                <td class="fw-medium">{{ b.billNumber }}</td>
+                <td class="fw-medium">
+                  {{ b.billNumber }}
+                  @if (b.prescriptionReference) { <small class="text-muted d-block">Rx: {{ b.prescriptionReference }}</small> }
+                </td>
                 <td class="text-nowrap">{{ b.billDate | date: 'dd MMM yyyy, h:mm a' }}</td>
                 <td>
                   {{ b.customerName || 'Walk-in' }}
@@ -53,8 +77,59 @@
                 <td><span class="badge" [class]="badge(b.paymentStatus)">{{ b.paymentStatus }}</span></td>
                 <td class="text-end">₹{{ b.grandTotal | number: '1.2-2' }}</td>
                 <td class="text-end">{{ b.refundedAmount > 0 ? '₹' + (b.refundedAmount | number: '1.2-2') : '—' }}</td>
-                <td class="text-end"><a [routerLink]="['/pharmacy/billing', b.id]" class="btn btn-sm btn-outline-primary">View</a></td>
+                <td class="text-end text-nowrap">
+                  @if (includeDetails() && (b.items?.length || b.payments?.length)) {
+                    <button type="button" class="btn btn-sm btn-outline-secondary me-1" (click)="toggleDetails(b)">
+                      {{ expandedId() === b.id ? 'Hide' : 'Items' }}
+                    </button>
+                  }
+                  <a [routerLink]="['/pharmacy/billing', b.id]" class="btn btn-sm btn-outline-primary">View</a>
+                </td>
               </tr>
+              @if (includeDetails() && expandedId() === b.id) {
+                <tr>
+                  <td colspan="8" class="bg-light">
+                    @if (b.items?.length) {
+                      <div class="table-responsive mb-2">
+                        <table class="table table-sm mb-0">
+                          <thead>
+                            <tr>
+                              <th scope="col">Medicine</th>
+                              <th scope="col">Batch</th>
+                              <th scope="col" class="text-end">Qty</th>
+                              <th scope="col" class="text-end">Rate</th>
+                              <th scope="col" class="text-end">Tax</th>
+                              <th scope="col" class="text-end">Line total</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            @for (it of b.items!; track it.id) {
+                              <tr>
+                                <td><a [routerLink]="['/pharmacy/medicines', it.medicineId, 'history']">{{ it.medicineName }}</a></td>
+                                <td>{{ it.batchNumber }}</td>
+                                <td class="text-end">{{ it.quantity | number: '1.0-3' }} {{ it.unitName }}</td>
+                                <td class="text-end">₹{{ it.ratePerBaseUnit | number: '1.2-4' }}</td>
+                                <td class="text-end">₹{{ it.taxAmount | number: '1.2-2' }}</td>
+                                <td class="text-end fw-medium">₹{{ it.lineTotal | number: '1.2-2' }}</td>
+                              </tr>
+                            }
+                          </tbody>
+                        </table>
+                      </div>
+                    }
+                    @if (b.payments?.length) {
+                      <div class="d-flex flex-wrap gap-2 small">
+                        <span class="fw-medium text-muted">Payments:</span>
+                        @for (p of b.payments!; track p.id) {
+                          <span class="badge bg-light text-dark border">
+                            {{ p.paymentMode }}: ₹{{ p.amount | number: '1.2-2' }} ({{ p.status }})
+                          </span>
+                        }
+                      </div>
+                    }
+                  </td>
+                </tr>
+              }
             }
           </tbody>
         </table>

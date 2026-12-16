@@ -43,14 +43,19 @@
       }
     </div>
 
+    @if (actionError(); as err) {
+      <div class="alert alert-danger py-2 small" data-test="action-error">{{ err }}</div>
+    }
+
     <app-clinical-form-package-tiers-editor
       [formName]="f.formName"
       [definition]="definition()"
       [packages]="packages()"
+      [sittings]="sittings()"
       [readOnly]="!canManage()"
       [saving]="saving()"
       [canResetToDefault]="isOverridden()"
-      (savePackages)="save($event)"
+      (saveConfig)="save($event)"
       (resetToDefault)="resetToDefault()"
       (cancel)="goBack()"
     ></app-clinical-form-package-tiers-editor>

@@ -19,14 +19,15 @@
     @let h = header();
 
     <form #ngForm="ngForm" (ngSubmit)="saveDraft()">
-      <fieldset [disabled]="!isDraft() || busy()">
-        <div class="card mb-3">
-          <div class="card-body">
+      <div class="card mb-3">
+        <div class="card-body">
+          <fieldset [disabled]="!isDraft() || busy()">
             <div class="row g-3">
               <div class="col-md-4">
                 <label class="form-label" for="pur-supplier">Supplier <span class="text-danger">*</span></label>
                 @if (isDraft()) {
-                  <select id="pur-supplier" class="form-select" name="supplierId" required [(ngModel)]="h.supplierId">
+                  <select id="pur-supplier" class="form-select" name="supplierId" required
+                    [ngModel]="h.supplierId" (ngModelChange)="onSupplierChange($event)">
                     <option [ngValue]="null">Select supplier</option>
                     @for (s of suppliers(); track s.id) { <option [ngValue]="s.id">{{ s.name }}</option> }
                     @if (purchase(); as p) {
@@ -53,9 +54,42 @@
                 <input id="pur-notes" class="form-control" name="notes" maxlength="500" [(ngModel)]="h.notes" />
               </div>
             </div>
-          </div>
-        </div>
+          </fieldset>
 
+          <fieldset [disabled]="!canEditScheme() || busy()" class="mt-3">
+            <div class="row g-3 align-items-start">
+              <div class="col-md-6">
+                <label class="form-label" for="pur-scheme">Scheme</label>
+                @if (purchase()?.status === 'Received') {
+                  <div class="input-group">
+                    <input id="pur-scheme" class="form-control" name="scheme" maxlength="250"
+                      placeholder="e.g. 10+1 Free, 5% Cash Discount" [(ngModel)]="h.scheme" />
+                    <button type="button" class="btn btn-outline-primary" [disabled]="busy()" (click)="saveScheme()">
+                      @if (busy()) { <span class="spinner-border spinner-border-sm me-1" role="status"></span> }
+                      Save scheme
+                    </button>
+                  </div>
+                } @else {
+                  <input id="pur-scheme" class="form-control" name="scheme" maxlength="250"
+                    placeholder="e.g. 10+1 Free, 5% Cash Discount" [(ngModel)]="h.scheme" />
+                }
+                @if (supplierDefaultScheme(); as def) {
+                  <div class="form-text">Supplier default: {{ def }}</div>
+                }
+                @if (canEditScheme() && h.supplierId) {
+                  <div class="form-check mt-1">
+                    <input id="pur-update-scheme" type="checkbox" class="form-check-input" name="updateSupplierScheme"
+                      [(ngModel)]="h.updateSupplierScheme" />
+                    <label class="form-check-label small" for="pur-update-scheme">Update supplier's default scheme</label>
+                  </div>
+                }
+              </div>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+
+      <fieldset [disabled]="!isDraft() || busy()">
         <div class="card mb-3">
           <div class="card-header">Items</div>
           <div class="card-body">

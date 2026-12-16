@@ -110,6 +110,7 @@
             <th>Doctor Name</th>
             <th>Doctor Fee</th>
             <th>Lab Test Fee</th>
+            <th>Sitting Fee</th>
             <th>Total Amount</th>
             <th>Paid Amount</th>
             <th>Remaining Amount</th>
@@ -156,6 +157,10 @@
             </td>
             <td>₹{{ invoice.doctorFee | number:'1.2-2' }}</td>
             <td>₹{{ invoice.labTestFee | number:'1.2-2' }}</td>
+            <td>
+              ₹{{ (invoice.sittingFee || 0) | number:'1.2-2' }}
+              <small *ngIf="invoice.sittingDescription" class="text-muted d-block">{{ invoice.sittingDescription }}</small>
+            </td>
             <td><strong class="text-success">₹{{ invoice.totalPayment | number:'1.2-2' }}</strong></td>
             <td>
               <strong class="text-info">₹{{ invoice.paidAmount | number:'1.2-2' }}</strong>
@@ -184,7 +189,7 @@
             </td>
           </tr>
           <tr *ngIf="paginatedInvoices.length === 0">
-            <td colspan="11" class="text-center text-muted py-4">
+            <td colspan="12" class="text-center text-muted py-4">
               No invoices found
             </td>
           </tr>
@@ -310,6 +315,7 @@
                 <th>Doctor Name</th>
                 <th>Doctor Fee</th>
                 <th>Lab Test Fee</th>
+                <th>Sitting Fee</th>
                 <th>Total Amount</th>
                 <th>Paid Amount</th>
                 <th>Remaining</th>
@@ -341,6 +347,10 @@
                 </td>
                 <td>₹{{ invoice.doctorFee | number:'1.2-2' }}</td>
                 <td>₹{{ invoice.labTestFee | number:'1.2-2' }}</td>
+                <td>
+                  ₹{{ (invoice.sittingFee || 0) | number:'1.2-2' }}
+                  <small *ngIf="invoice.sittingDescription" class="text-muted d-block">{{ invoice.sittingDescription }}</small>
+                </td>
                 <td>
                   <strong class="text-success">₹{{ invoice.totalPayment | number:'1.2-2' }}</strong>
                 </td>

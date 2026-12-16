@@ -11,12 +11,18 @@ import {
   ClinicalFormApiResponse,
   ClinicalFormPackageConfig,
   ClinicalFormPackageTier,
+  ClinicalFormSittingOption,
   FormDefinition,
   FormPackageTreatment,
   HospitalFormPackageConfigView,
   HospitalFormPackagePermission,
   MyHospitalFormPackagesOverview,
+  SaveFormPackageConfigRequestDto,
+  SaveHospitalFormPackageConfigRequestDto,
+  SetHospitalFormPackagePermissionRequestDto,
+  SetSubmissionPackageRequestDto,
   SubmissionPackageSelection,
+  SubmissionPricingMode,
 } from '../models/clinical-forms.models';
 import { ClinicalFormsError, toClinicalFormsError } from './clinical-forms-error';
 
@@ -34,13 +40,13 @@ interface LocalHospitalPermissionEntry {
 }
 
 interface LocalTierPackageStore {
-  /** SuperAdmin default packages per templateId. */
-  formDefaults: Record<string, { packages: ClinicalFormPackageTier[]; updatedAt: string }>;
+  /** SuperAdmin default packages & per-sitting options per templateId. */
+  formDefaults: Record<string, { packages: ClinicalFormPackageTier[]; sittings?: ClinicalFormSittingOption[]; updatedAt: string }>;
   /** Hospital-wide permission flag per hospitalId (managed by SuperAdmin). */
   hospitalPermissions: Record<string, LocalHospitalPermissionEntry>;
-  /** Per-hospital package overrides: hospitalId -> templateId -> packages. */
-  hospitalOverrides: Record<string, Record<string, { packages: ClinicalFormPackageTier[]; updatedAt: string }>>;
-  /** Selected package per submissionId. */
+  /** Per-hospital package & sitting overrides: hospitalId -> templateId -> config. */
+  hospitalOverrides: Record<string, Record<string, { packages: ClinicalFormPackageTier[]; sittings?: ClinicalFormSittingOption[]; updatedAt: string }>>;
+  /** Selected package or per-sitting option per submissionId. */
   submissionSelections: Record<string, SubmissionPackageSelection>;
 }
 
@@ -55,32 +61,47 @@ function emptyStore(): LocalTierPackageStore {
 
 function isEndpointUnavailable(error: unknown): boolean {
   if (!(error instanceof HttpErrorResponse)) return false;
-  return error.status === 0 || error.status === 404 || error.status === 405 || error.status === 501;
+  if (error.status === 404) {
+    const body = error.error;
+    if (body && typeof body === 'object' && 'isSuccess' in body && body.isSuccess === false) {
+      return false;
+    }
+    return true;
+  }
+  return error.status === 0 || error.status === 405 || error.status === 501;
 }
 
-function cloneTiers(tiers: ClinicalFormPackageTier[] | null | undefined): ClinicalFormPackageTier[] {
-  return (tiers ?? []).map((t) => ({
-    ...t,
-    treatments: (t.treatments ?? []).map((tr) => ({ ...tr })),
+function clonePricingItems<T extends { treatments?: FormPackageTreatment[] }>(items: T[] | null | undefined): T[] {
+  return (items ?? []).map((item) => ({
+    ...item,
+    treatments: (item.treatments ?? []).map((tr) => ({ ...tr })),
   }));
 }
 
-export function createPackageTierId(name: string): string {
+function createItemId(name: string, fallbackPrefix: string): string {
   const slug =
     name
       .trim()
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-|-$/g, '') || 'tier';
+      .replace(/^-|-$/g, '') || fallbackPrefix;
   return `${slug}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function createPackageTierId(name: string): string {
+  return createItemId(name, 'tier');
+}
+
+export function createSittingOptionId(name: string): string {
+  return createItemId(name, 'sitting');
 }
 
 /** Starter 3-tier presets (Silver, Golden, Diamond) for a clinical form. */
 export function createDefaultTierPresets(): ClinicalFormPackageTier[] {
   return [
-    { id: createPackageTierId('Silver'), name: 'Silver', price: 0, description: 'Essential care package', isActive: true, treatments: [] },
-    { id: createPackageTierId('Golden'), name: 'Golden', price: 0, description: 'Standard care package', isActive: true, treatments: [] },
-    { id: createPackageTierId('Diamond'), name: 'Diamond', price: 0, description: 'Comprehensive care package', isActive: true, treatments: [] },
+    { id: createPackageTierId('Silver'), name: 'Silver', price: 0, sittings: 4, description: 'Essential care package', isActive: true, treatments: [] },
+    { id: createPackageTierId('Golden'), name: 'Golden', price: 0, sittings: 6, description: 'Standard care package', isActive: true, treatments: [] },
+    { id: createPackageTierId('Diamond'), name: 'Diamond', price: 0, sittings: 10, description: 'Comprehensive care package', isActive: true, treatments: [] },
   ];
 }
 
@@ -176,7 +197,8 @@ export class ClinicalFormPackageService {
         return of(
           Object.entries(store.formDefaults).map(([templateId, entry]) => ({
             templateId,
-            packages: cloneTiers(entry.packages),
+            packages: clonePricingItems(entry.packages),
+            sittings: clonePricingItems(entry.sittings),
             updatedAt: entry.updatedAt,
           })),
         );
@@ -187,11 +209,14 @@ export class ClinicalFormPackageService {
   saveFormPackageConfig(
     templateId: string,
     packages: ClinicalFormPackageTier[],
+    sittings?: ClinicalFormSittingOption[],
   ): Observable<ClinicalFormPackageConfig> {
+    const body: SaveFormPackageConfigRequestDto =
+      sittings !== undefined ? { packages, sittings } : { packages };
     return this.unwrap<ClinicalFormPackageConfig>(
       this.api.put<ClinicalFormApiResponse<ClinicalFormPackageConfig>>(
         this.urls.SAVE_FORM_PACKAGE_CONFIG(templateId),
-        { packages },
+        body,
       ),
     ).pipe(
       catchError((err) => {
@@ -199,10 +224,17 @@ export class ClinicalFormPackageService {
         this.usingLocalFallback.set(true);
         const store = this.readStore();
         const now = new Date().toISOString();
-        const saved = cloneTiers(packages);
-        store.formDefaults[templateId] = { packages: saved, updatedAt: now };
+        const savedPackages = clonePricingItems(packages);
+        const existingSittings = store.formDefaults[templateId]?.sittings ?? [];
+        const savedSittings = sittings !== undefined ? clonePricingItems(sittings) : clonePricingItems(existingSittings);
+        store.formDefaults[templateId] = { packages: savedPackages, sittings: savedSittings, updatedAt: now };
         this.writeStore(store);
-        return of({ templateId, packages: saved, updatedAt: now });
+        return of({
+          templateId,
+          packages: savedPackages,
+          ...(sittings !== undefined ? { sittings: savedSittings } : {}),
+          updatedAt: now,
+        });
       }),
     );
   }
@@ -234,11 +266,12 @@ export class ClinicalFormPackageService {
     allowAdminPackageChange: boolean,
     hospitalName?: string,
   ): Observable<HospitalFormPackagePermission> {
+    const body: SetHospitalFormPackagePermissionRequestDto = {
+      hospitalId,
+      allowAdminPackageChange,
+    };
     return this.unwrap<HospitalFormPackagePermission>(
-      this.api.post<ClinicalFormApiResponse<HospitalFormPackagePermission>>(this.urls.SET_HOSPITAL_PERMISSION, {
-        hospitalId,
-        allowAdminPackageChange,
-      }),
+      this.api.post<ClinicalFormApiResponse<HospitalFormPackagePermission>>(this.urls.SET_HOSPITAL_PERMISSION, body),
     ).pipe(
       catchError((err) => {
         if (!isEndpointUnavailable(err)) return throwError(() => toClinicalFormsError(err));
@@ -278,17 +311,22 @@ export class ClinicalFormPackageService {
   }
 
   /**
-   * Saves hospital-specific packages (names, prices, treatments) for one clinical form.
-   * Passing `packages = null` resets the form back to SuperAdmin's default packages.
+   * Saves hospital-specific packages & per-sitting options (names, prices, sittings, treatments) for one clinical form.
+   * Passing `packages = null` resets the form back to SuperAdmin's default configuration.
    */
   saveMyFormPackageConfig(
     templateId: string,
     packages: ClinicalFormPackageTier[] | null,
+    sittings?: ClinicalFormSittingOption[] | null,
   ): Observable<HospitalFormPackageConfigView> {
+    const body: SaveHospitalFormPackageConfigRequestDto =
+      packages === null
+        ? (sittings !== undefined ? { packages: null, sittings: null } : { packages: null })
+        : (sittings !== undefined ? { packages, sittings } : { packages });
     return this.unwrap<HospitalFormPackageConfigView>(
       this.api.put<ClinicalFormApiResponse<HospitalFormPackageConfigView>>(
         this.urls.SAVE_MY_FORM_PACKAGE_CONFIG(templateId),
-        { packages },
+        body,
       ),
     ).pipe(
       catchError((err) => {
@@ -315,8 +353,10 @@ export class ClinicalFormPackageService {
         if (packages === null) {
           delete store.hospitalOverrides[hospitalId][templateId];
         } else {
+          const prevSittings = store.hospitalOverrides[hospitalId][templateId]?.sittings ?? store.formDefaults[templateId]?.sittings ?? [];
           store.hospitalOverrides[hospitalId][templateId] = {
-            packages: cloneTiers(packages),
+            packages: clonePricingItems(packages),
+            sittings: sittings !== undefined ? clonePricingItems(sittings ?? []) : clonePricingItems(prevSittings),
             updatedAt: now,
           };
         }
@@ -326,7 +366,7 @@ export class ClinicalFormPackageService {
     );
   }
 
-  // ------------------------------------------------------------------ Submission: patient form package selection
+  // ------------------------------------------------------------------ Submission: patient form package / sitting selection
 
   getSubmissionPackage(submissionId: string): Observable<SubmissionPackageSelection | null> {
     return this.unwrap<SubmissionPackageSelection | null>(
@@ -346,15 +386,40 @@ export class ClinicalFormPackageService {
   setSubmissionPackage(
     submissionId: string,
     templateId: string,
-    tier: ClinicalFormPackageTier | null,
+    item: ClinicalFormPackageTier | ClinicalFormSittingOption | null,
+    options?: { pricingMode?: SubmissionPricingMode; sittings?: number | null; perSittingPrice?: number | null },
   ): Observable<SubmissionPackageSelection> {
-    const payload = {
-      templateId,
-      packageId: tier?.id ?? null,
-      packageName: tier?.name ?? null,
-      price: tier?.price ?? null,
-      treatments: tier?.treatments ?? [],
-    };
+    const mode: SubmissionPricingMode | null = item ? (options?.pricingMode ?? 'package') : null;
+    const isSitting = mode === 'sitting';
+    const itemSittings = (item as ClinicalFormPackageTier | ClinicalFormSittingOption | null)?.sittings ?? null;
+    const sittingCount = item
+      ? isSitting
+        ? Math.max(1, Math.floor(Number(options?.sittings ?? itemSittings ?? 1)) || 1)
+        : (options?.sittings ?? itemSittings)
+      : null;
+    const unitPrice = item && isSitting ? Number(options?.perSittingPrice ?? item.price ?? 0) : null;
+    const totalPrice = item
+      ? isSitting
+        ? (unitPrice ?? 0) * (sittingCount ?? 1)
+        : item.price
+      : null;
+
+    const payload: SetSubmissionPackageRequestDto = item
+      ? {
+          templateId,
+          ...(mode ? { pricingMode: mode } : {}),
+          packageId: item.id,
+          packageName: item.name,
+          price: totalPrice,
+          ...(sittingCount != null ? { sittings: sittingCount } : {}),
+          ...(unitPrice != null ? { perSittingPrice: unitPrice } : {}),
+          treatments: item.treatments,
+        }
+      : {
+          templateId,
+          packageId: null,
+          treatments: [],
+        };
     return this.unwrap<SubmissionPackageSelection>(
       this.api.put<ClinicalFormApiResponse<SubmissionPackageSelection>>(
         this.urls.SET_SUBMISSION_PACKAGE(submissionId),
@@ -368,13 +433,16 @@ export class ClinicalFormPackageService {
         const selection: SubmissionPackageSelection = {
           submissionId,
           templateId,
-          packageId: tier?.id ?? null,
-          packageName: tier?.name ?? null,
-          price: tier?.price ?? null,
-          treatments: (tier?.treatments ?? []).map((t) => ({ ...t })),
+          pricingMode: mode,
+          packageId: item?.id ?? null,
+          packageName: item?.name ?? null,
+          price: totalPrice,
+          sittings: sittingCount,
+          perSittingPrice: unitPrice,
+          treatments: (item?.treatments ?? []).map((t) => ({ ...t })),
           selectedAt: new Date().toISOString(),
         };
-        if (!tier) delete store.submissionSelections[submissionId];
+        if (!item) delete store.submissionSelections[submissionId];
         else store.submissionSelections[submissionId] = selection;
         this.writeStore(store);
         return of(selection);
@@ -395,6 +463,7 @@ export class ClinicalFormPackageService {
             response?.errors ?? [],
           );
         }
+        this.usingLocalFallback.set(false);
         return response.data;
       }),
     );
@@ -421,14 +490,19 @@ export class ClinicalFormPackageService {
   ): HospitalFormPackageConfigView {
     const def = store.formDefaults[templateId];
     const ovr = store.hospitalOverrides[hospitalId]?.[templateId];
-    const defaultPackages = cloneTiers(def?.packages);
-    const hospitalPackages = ovr ? cloneTiers(ovr.packages) : null;
+    const defaultPackages = clonePricingItems(def?.packages);
+    const hospitalPackages = ovr ? clonePricingItems(ovr.packages) : null;
+    const defaultSittings = clonePricingItems(def?.sittings);
+    const hospitalSittings = ovr && ovr.sittings !== undefined ? clonePricingItems(ovr.sittings) : null;
     return {
       templateId,
       allowAdminPackageChange,
       defaultPackages,
       hospitalPackages,
       effectivePackages: hospitalPackages ?? defaultPackages,
+      defaultSittings,
+      hospitalSittings,
+      effectiveSittings: hospitalSittings ?? defaultSittings,
       isOverridden: !!ovr,
       updatedAt: ovr?.updatedAt ?? def?.updatedAt ?? null,
     };

@@ -1,5 +1,8 @@
 <div class="container-fluid py-3">
   <app-pharmacy-header [title]="id() === null ? 'Add medicine' : canEdit ? 'Edit medicine' : 'Medicine'" [showLocation]="false">
+    @if (id() !== null) {
+      <a [routerLink]="['/pharmacy/medicines', id(), 'history']" class="btn btn-outline-info btn-sm"><i class="fa-solid fa-clock-rotate-left me-1"></i> 360° History</a>
+    }
     <a routerLink="/pharmacy/medicines" class="btn btn-outline-secondary btn-sm"><i class="fa-solid fa-arrow-left me-1"></i> Back</a>
   </app-pharmacy-header>
 
