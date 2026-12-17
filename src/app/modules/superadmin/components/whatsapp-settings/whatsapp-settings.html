@@ -1,0 +1,981 @@
+<div class="page-wrapper wa-settings-page">
+  <div class="content container-fluid">
+    <!-- Page Header -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div>
+        <h3 class="page-title mb-1">
+          <i class="fa-brands fa-whatsapp text-success me-2"></i>WhatsApp Settings
+        </h3>
+        <small class="text-muted">
+          Configure per-hospital ResilioHub credentials and WhatsApp templates.
+        </small>
+      </div>
+
+      @if (hasAccess() && (!isSuperAdmin() || selectedHospitalId())) {
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          @if (isConfigured()) {
+            <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2" data-test="config-status-badge">
+              <i class="fa-solid fa-circle-check me-1"></i>Configured
+            </span>
+          } @else {
+            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle px-3 py-2" data-test="config-status-badge">
+              <i class="fa-solid fa-clock me-1"></i>Not Configured Yet
+            </span>
+          }
+
+          @if (updatedAt()) {
+            <span class="small text-muted">
+              Updated: {{ updatedAt() | date: 'dd MMM yyyy, hh:mm a' }}
+            </span>
+          }
+        </div>
+      }
+    </div>
+
+    @if (!hasAccess()) {
+      <div class="alert alert-danger" data-test="access-denied">
+        <i class="fa-solid fa-lock me-2"></i>
+        Access denied. Only Hospital Admin or SuperAdmin can manage WhatsApp settings.
+      </div>
+    } @else {
+      <!-- SuperAdmin Hospital Selector -->
+      @if (isSuperAdmin()) {
+        <div class="card border-0 shadow-sm mb-3" data-test="hospital-selector-card">
+          <div class="card-body">
+            <div class="row g-3 align-items-end">
+              <div class="col-md-6">
+                <label class="form-label fw-semibold small mb-1" for="waHospitalSelect">
+                  Select Hospital <span class="text-danger">*</span>
+                </label>
+                <select
+                  id="waHospitalSelect"
+                  class="form-select"
+                  appSelect2
+                  placeholder="-- Choose a hospital --"
+                  [ngModel]="selectedHospitalId()"
+                  (ngModelChange)="onHospitalSelected($event)"
+                  [disabled]="loadingInit() || loadingConfig()"
+                  data-test="hospital-select"
+                >
+                  <option value="">-- Choose a hospital --</option>
+                  @for (h of hospitals(); track h.id) {
+                    <option [value]="h.id">{{ h.name }}</option>
+                  }
+                </select>
+                @if (connectionError('hospitalId'); as err) {
+                  <div class="text-danger small mt-1">{{ err }}</div>
+                }
+              </div>
+              <div class="col-md-6">
+                @if (configHospitalName()) {
+                  <div class="small text-muted">
+                    Managing tenant: <strong class="text-dark">{{ configHospitalName() }}</strong>
+                  </div>
+                } @else {
+                  <div class="small text-muted">
+                    Choose a hospital to load or configure its independent ResilioHub account and templates.
+                  </div>
+                }
+              </div>
+            </div>
+          </div>
+        </div>
+      } @else if (configHospitalName()) {
+        <div class="alert alert-light border d-flex align-items-center justify-content-between py-2 mb-3">
+          <span class="small">
+            <i class="fa-solid fa-hospital me-2 text-primary"></i>
+            Hospital: <strong>{{ configHospitalName() }}</strong>
+          </span>
+          <span class="small text-muted">Tenant-scoped configuration</span>
+        </div>
+      }
+
+      @if (loadingInit() || loadingConfig()) {
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center py-5 text-muted" data-test="loading-state">
+            <div class="spinner-border spinner-border-sm me-2" role="status"></div>
+            Loading WhatsApp configuration...
+          </div>
+        </div>
+      } @else if (loadError(); as errMsg) {
+        <div class="alert alert-danger d-flex align-items-center justify-content-between" data-test="load-error">
+          <div><i class="fa-solid fa-triangle-exclamation me-2"></i>{{ errMsg }}</div>
+          <button type="button" class="btn btn-sm btn-outline-danger" (click)="reloadCurrentConfig()">
+            Retry
+          </button>
+        </div>
+      } @else if (isSuperAdmin() && !selectedHospitalId()) {
+        <div class="card border-0 shadow-sm">
+          <div class="card-body text-center py-5 text-muted" data-test="select-hospital-prompt">
+            <i class="fa-solid fa-hospital-user fa-2x mb-2 text-secondary"></i>
+            <p class="mb-0">Select a hospital above to configure its WhatsApp integration.</p>
+          </div>
+        </div>
+      } @else {
+        <!-- Connection Card (1 per Hospital) -->
+        <div class="card border-0 shadow-sm mb-3" data-test="connection-card">
+          <div class="card-header bg-white border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
+            <div>
+              <h5 class="mb-0 fw-semibold">
+                <i class="fa-solid fa-plug me-2 text-primary"></i>ResilioHub Connection
+              </h5>
+              <small class="text-muted">Per-hospital API endpoint and token credentials</small>
+            </div>
+            <div class="form-check form-switch mb-0">
+              <input
+                class="form-check-input"
+                type="checkbox"
+                role="switch"
+                id="waEnableNotifications"
+                [ngModel]="isActive()"
+                (ngModelChange)="isActive.set($event)"
+                data-test="config-active-toggle"
+              />
+              <label class="form-check-label fw-semibold" for="waEnableNotifications">
+                Enable WhatsApp Notifications
+              </label>
+            </div>
+          </div>
+
+          <div class="card-body">
+            <div class="row g-3">
+              <div class="col-md-6">
+                <label class="form-label small fw-semibold" for="waApiUrl">
+                  ResilioHub API URL <span class="text-danger">*</span>
+                </label>
+                <input
+                  id="waApiUrl"
+                  type="url"
+                  class="form-control"
+                  placeholder="https://resiliohub.com/api"
+                  [ngModel]="apiUrl()"
+                  (ngModelChange)="apiUrl.set($event)"
+                  [class.is-invalid]="!!connectionError('apiUrl')"
+                  data-test="api-url-input"
+                />
+                @if (connectionError('apiUrl'); as err) {
+                  <div class="invalid-feedback">{{ err }}</div>
+                }
+              </div>
+
+              <div class="col-md-6">
+                <div class="d-flex align-items-center justify-content-between mb-1">
+                  <label class="form-label small fw-semibold mb-0" for="waApiToken">
+                    ResilioHub API Token
+                    @if (!hasApiToken()) {
+                      <span class="text-danger">*</span>
+                    }
+                  </label>
+                  @if (hasApiToken()) {
+                    <span class="badge bg-success-subtle text-success border border-success-subtle" data-test="token-saved-badge">
+                      Saved: {{ maskedApiToken() }}
+                    </span>
+                  }
+                </div>
+
+                <div class="input-group">
+                  <input
+                    id="waApiToken"
+                    [type]="showApiToken() ? 'text' : 'password'"
+                    class="form-control"
+                    [placeholder]="hasApiToken() ? 'Leave blank to keep existing token' : 'Enter ResilioHub API token'"
+                    [ngModel]="apiToken()"
+                    (ngModelChange)="apiToken.set($event)"
+                    [class.is-invalid]="!!connectionError('apiToken')"
+                    autocomplete="new-password"
+                    data-test="api-token-input"
+                  />
+                  <button
+                    type="button"
+                    class="btn btn-outline-secondary"
+                    (click)="showApiToken.set(!showApiToken())"
+                    [attr.aria-label]="showApiToken() ? 'Hide API token' : 'Show API token'"
+                  >
+                    <i class="fa-solid" [class.fa-eye]="!showApiToken()" [class.fa-eye-slash]="showApiToken()"></i>
+                  </button>
+                </div>
+                @if (connectionError('apiToken'); as err) {
+                  <div class="text-danger small mt-1">{{ err }}</div>
+                } @else if (hasApiToken()) {
+                  <div class="form-text">
+                    Leave blank to preserve the stored token, or enter a new token to rotate it.
+                  </div>
+                }
+              </div>
+            </div>
+
+            <div class="d-flex justify-content-end mt-3 pt-2 border-top">
+              <button
+                type="button"
+                class="btn btn-outline-primary btn-sm"
+                (click)="saveAllConfiguration()"
+                [disabled]="saving()"
+                data-test="save-connection-btn"
+              >
+                <i class="fa-solid fa-floppy-disk me-1"></i>Save Connection
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Templates Toolbar (+ Add Template) -->
+        <div class="card border-0 shadow-sm mb-3" data-test="templates-toolbar">
+          <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2 py-3">
+            <div>
+              <h5 class="mb-0 fw-semibold">
+                <i class="fa-solid fa-layer-group me-2 text-primary"></i>
+                Templates ({{ templates().length }})
+              </h5>
+              <small class="text-muted">
+                Create and manage any number of WhatsApp templates for this hospital.
+              </small>
+            </div>
+
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              (click)="addTemplate()"
+              data-test="add-template-btn"
+            >
+              <i class="fa-solid fa-plus me-1"></i>Add Template
+            </button>
+          </div>
+        </div>
+
+        <datalist id="waEventSuggestions">
+          @for (ev of metadata().events; track ev.key) {
+            <option [value]="ev.key">{{ ev.label }}</option>
+          }
+        </datalist>
+
+        <!-- Templates List -->
+        @if (templates().length === 0) {
+          <div class="card border-0 shadow-sm mb-3" data-test="empty-templates-state">
+            <div class="card-body text-center py-5 text-muted">
+              <i class="fa-regular fa-message fa-2x mb-2 text-secondary"></i>
+              <p class="mb-1 fw-semibold">No templates configured yet</p>
+              <p class="small mb-0">
+                Click <strong>+ Add Template</strong> above to map a Meta template.
+              </p>
+            </div>
+          </div>
+        } @else {
+          <div class="d-flex flex-column gap-3 mb-3">
+            @for (tpl of templates(); track tpl._uid) {
+              <div class="card border-0 shadow-sm" [attr.data-test]="'template-card-' + $index">
+                <!-- Card Header -->
+                <div class="card-header bg-white border-bottom py-3">
+                  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-light border"
+                        (click)="toggleExpanded(tpl._uid)"
+                        [attr.aria-expanded]="isExpanded(tpl._uid)"
+                        [attr.data-test]="'toggle-expand-' + $index"
+                      >
+                        <i
+                          class="fa-solid"
+                          [class.fa-chevron-down]="isExpanded(tpl._uid)"
+                          [class.fa-chevron-right]="!isExpanded(tpl._uid)"
+                        ></i>
+                      </button>
+
+                      <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1" [attr.data-test]="'event-label-' + $index">
+                        {{ eventLabel(tpl.eventKey) }}
+                      </span>
+
+                      @if (tpl.eventKey.trim()) {
+                        <code class="small text-muted">{{ tpl.eventKey.trim() }}</code>
+                      }
+
+                      @if (tpl.templateName.trim()) {
+                        <span class="small text-dark fw-medium">&middot; {{ tpl.templateName.trim() }}</span>
+                      }
+
+                      @if (!tpl._savedOnServer) {
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                          Unsaved
+                        </span>
+                      }
+                    </div>
+
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                      <div class="form-check form-switch mb-0 me-2">
+                        <input
+                          class="form-check-input"
+                          type="checkbox"
+                          role="switch"
+                          [id]="'waActive_' + tpl._uid"
+                          [ngModel]="tpl.isActive"
+                          (ngModelChange)="updateTemplate(tpl._uid, { isActive: $event })"
+                          [attr.data-test]="'template-active-toggle-' + $index"
+                        />
+                        <label class="form-check-label small fw-semibold" [for]="'waActive_' + tpl._uid">
+                          Active
+                        </label>
+                      </div>
+
+                      <button
+                        type="button"
+                        class="btn btn-sm btn-outline-success"
+                        (click)="openTestModal(tpl.eventKey)"
+                        [disabled]="saving() || savingTemplateUid() === tpl._uid"
+                        [attr.data-test]="'test-template-btn-' + $index"
+                      >
+                        <i class="fa-brands fa-whatsapp me-1"></i>Test
+                      </button>
+
+                      @if (confirmDeleteUid() === tpl._uid) {
+                        <div class="btn-group btn-group-sm" [attr.data-test]="'confirm-delete-group-' + $index">
+                          <button
+                            type="button"
+                            class="btn btn-danger"
+                            (click)="confirmDeleteTemplate(tpl._uid)"
+                            [disabled]="deletingTemplateUid() === tpl._uid"
+                            [attr.data-test]="'confirm-delete-btn-' + $index"
+                          >
+                            Confirm Delete
+                          </button>
+                          <button
+                            type="button"
+                            class="btn btn-outline-secondary"
+                            (click)="cancelDeleteTemplate()"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      } @else {
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-outline-danger"
+                          (click)="requestDeleteTemplate(tpl._uid)"
+                          [disabled]="deletingTemplateUid() === tpl._uid"
+                          [attr.data-test]="'delete-template-btn-' + $index"
+                        >
+                          @if (deletingTemplateUid() === tpl._uid) {
+                            <span class="spinner-border spinner-border-sm" role="status"></span>
+                          } @else {
+                            <i class="fa-solid fa-trash me-1"></i>Delete
+                          }
+                        </button>
+                      }
+                    </div>
+                  </div>
+                  @if (eventDescription(tpl.eventKey); as desc) {
+                    <div class="small text-muted mt-1 ms-1">{{ desc }}</div>
+                  }
+                </div>
+
+                <!-- Card Body -->
+                @if (isExpanded(tpl._uid)) {
+                  <div class="card-body">
+                    <div class="row g-3 mb-4">
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold" [for]="'waEventKey_' + tpl._uid">
+                          Trigger / Event Key <span class="text-danger">*</span>
+                        </label>
+                        <input
+                          [id]="'waEventKey_' + tpl._uid"
+                          type="text"
+                          class="form-control"
+                          list="waEventSuggestions"
+                          placeholder="e.g. AppointmentBooking or custom key"
+                          [ngModel]="tpl.eventKey"
+                          (ngModelChange)="updateTemplate(tpl._uid, { eventKey: $event })"
+                          [readonly]="tpl._savedOnServer"
+                          [class.is-invalid]="!!templateError(tpl._uid, 'eventKey')"
+                          [attr.data-test]="'template-event-key-input-' + $index"
+                        />
+                        @if (templateError(tpl._uid, 'eventKey'); as err) {
+                          <div class="invalid-feedback">{{ err }}</div>
+                        } @else {
+                          <div class="form-text">
+                            Unique key per hospital (e.g. AppointmentBooking, AppointmentFollowUp, or any custom key).
+                          </div>
+                        }
+                      </div>
+
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold" [for]="'waTemplateName_' + tpl._uid">
+                          Meta Template Name <span class="text-danger">*</span>
+                        </label>
+                        <input
+                          [id]="'waTemplateName_' + tpl._uid"
+                          type="text"
+                          class="form-control"
+                          placeholder="e.g. appointment_booking"
+                          [ngModel]="tpl.templateName"
+                          (ngModelChange)="updateTemplate(tpl._uid, { templateName: $event })"
+                          [class.is-invalid]="!!templateError(tpl._uid, 'templateName')"
+                          [attr.data-test]="'template-name-input-' + $index"
+                        />
+                        @if (templateError(tpl._uid, 'templateName'); as err) {
+                          <div class="invalid-feedback">{{ err }}</div>
+                        } @else {
+                          <div class="form-text">Exact Meta-approved template name in this hospital's ResilioHub account.</div>
+                        }
+                      </div>
+
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold" [for]="'waHeaderType_' + tpl._uid">
+                          Header Type
+                        </label>
+                        <select
+                          [id]="'waHeaderType_' + tpl._uid"
+                          class="form-select"
+                          appSelect2
+                          [allowClear]="false"
+                          placeholder="Select Header Type"
+                          [ngModel]="tpl.headerType"
+                          (ngModelChange)="updateTemplate(tpl._uid, { headerType: $event })"
+                          [attr.data-test]="'header-type-select-' + $index"
+                        >
+                          @for (ht of metadata().headerTypes; track ht.key) {
+                            <option [value]="ht.key">{{ ht.label }}</option>
+                          }
+                        </select>
+                      </div>
+
+                      @if (tpl.headerType === 'Text') {
+                        <div class="col-md-6">
+                          <label class="form-label small fw-semibold" [for]="'waHeaderVar_' + tpl._uid">
+                            Header Variable ({{ '{{1}}' }}) <span class="text-danger">*</span>
+                          </label>
+                          <select
+                            [id]="'waHeaderVar_' + tpl._uid"
+                            class="form-select"
+                            appSelect2
+                            placeholder="-- Select Variable --"
+                            [ngModel]="tpl.headerVariableKey ?? ''"
+                            (ngModelChange)="updateTemplate(tpl._uid, { headerVariableKey: $event || null })"
+                            [class.is-invalid]="!!templateError(tpl._uid, 'headerVariableKey')"
+                            [attr.data-test]="'header-variable-select-' + $index"
+                          >
+                            <option value="">-- Select Variable --</option>
+                            @for (v of metadata().variableKeys; track v.key) {
+                              <option [value]="v.key">{{ v.label }} ({{ v.key }})</option>
+                            }
+                          </select>
+                          @if (templateError(tpl._uid, 'headerVariableKey'); as err) {
+                            <div class="invalid-feedback">{{ err }}</div>
+                          }
+                        </div>
+                      }
+
+                      @if (tpl.headerType === 'Image' || tpl.headerType === 'Video' || tpl.headerType === 'Document') {
+                        <div class="col-md-6">
+                          <label class="form-label small fw-semibold" [for]="'waHeaderMediaUrl_' + tpl._uid">
+                            {{ tpl.headerType === 'Document' ? 'Public HTTPS Document URL' : 'Public HTTPS Media URL' }}
+                            <span class="text-danger">*</span>
+                          </label>
+                          <input
+                            [id]="'waHeaderMediaUrl_' + tpl._uid"
+                            type="url"
+                            class="form-control"
+                            placeholder="https://example.com/media/banner.png"
+                            [ngModel]="tpl.headerMediaUrl ?? ''"
+                            (ngModelChange)="updateTemplate(tpl._uid, { headerMediaUrl: $event })"
+                            [class.is-invalid]="!!templateError(tpl._uid, 'headerMediaUrl')"
+                            [attr.data-test]="'header-media-url-input-' + $index"
+                          />
+                          @if (templateError(tpl._uid, 'headerMediaUrl'); as err) {
+                            <div class="invalid-feedback">{{ err }}</div>
+                          }
+                        </div>
+                      }
+
+                      @if (tpl.headerType === 'Document') {
+                        <div class="col-md-6">
+                          <label class="form-label small fw-semibold" [for]="'waHeaderMediaFilename_' + tpl._uid">
+                            Filename <span class="text-danger">*</span>
+                          </label>
+                          <input
+                            [id]="'waHeaderMediaFilename_' + tpl._uid"
+                            type="text"
+                            class="form-control"
+                            placeholder="appointment.pdf"
+                            [ngModel]="tpl.headerMediaFilename ?? ''"
+                            (ngModelChange)="updateTemplate(tpl._uid, { headerMediaFilename: $event })"
+                            [class.is-invalid]="!!templateError(tpl._uid, 'headerMediaFilename')"
+                            [attr.data-test]="'header-media-filename-input-' + $index"
+                          />
+                          @if (templateError(tpl._uid, 'headerMediaFilename'); as err) {
+                            <div class="invalid-feedback">{{ err }}</div>
+                          }
+                        </div>
+                      }
+                    </div>
+
+                    <!-- Body Placeholders Builder -->
+                    <div class="border rounded-3 p-3 bg-light-subtle mb-4" [attr.data-test]="'body-variables-section-' + $index">
+                      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                        <div>
+                          <h6 class="mb-0 fw-semibold">Body Placeholders</h6>
+                          <small class="text-muted">
+                            Match exact placeholder count and order ({{ '{{1}}' }}, {{ '{{2}}' }}...) from your Meta template.
+                          </small>
+                        </div>
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-outline-primary"
+                          (click)="addBodyVariable(tpl._uid)"
+                          [attr.data-test]="'add-body-var-btn-' + $index"
+                        >
+                          <i class="fa-solid fa-plus me-1"></i>Add Body Variable
+                        </button>
+                      </div>
+
+                      @if (tpl.bodyVariableKeys.length === 0) {
+                        <div class="text-muted small py-2">
+                          No body placeholders configured. Add variables if your Meta template body uses {{ '{{1}}' }}, {{ '{{2}}' }}, etc.
+                        </div>
+                      } @else {
+                        <div class="d-flex flex-column gap-2 mt-2">
+                          @for (varKey of tpl.bodyVariableKeys; track $index) {
+                            <div class="wa-var-row d-flex flex-wrap align-items-center gap-2 p-2 bg-white border rounded-2">
+                              <span class="badge bg-primary-subtle text-primary border border-primary-subtle wa-placeholder-badge">
+                                {{ '{{' + ($index + 1) + '}}' }}
+                              </span>
+
+                              <div class="flex-grow-1 min-w-200">
+                                <select
+                                  class="form-select form-select-sm"
+                                  appSelect2
+                                  placeholder="-- Select Variable --"
+                                  [ngModel]="varKey"
+                                  (ngModelChange)="updateBodyVariable(tpl._uid, $index, $event)"
+                                  [class.is-invalid]="!!templateError(tpl._uid, 'body.' + $index)"
+                                  [attr.data-test]="'body-var-select-' + tpl._uid + '-' + $index"
+                                >
+                                  <option value="">-- Select Variable --</option>
+                                  @for (v of metadata().variableKeys; track v.key) {
+                                    <option [value]="v.key">{{ v.label }} ({{ v.key }})</option>
+                                  }
+                                </select>
+                                @if (templateError(tpl._uid, 'body.' + $index); as err) {
+                                  <div class="text-danger small mt-1">{{ err }}</div>
+                                }
+                              </div>
+
+                              <div class="btn-group btn-group-sm" role="group" aria-label="Reorder placeholder">
+                                <button
+                                  type="button"
+                                  class="btn btn-outline-secondary"
+                                  title="Move Up"
+                                  [disabled]="$index === 0"
+                                  (click)="moveBodyVariable(tpl._uid, $index, -1)"
+                                  [attr.data-test]="'move-up-' + tpl._uid + '-' + $index"
+                                >
+                                  <i class="fa-solid fa-arrow-up"></i>
+                                </button>
+                                <button
+                                  type="button"
+                                  class="btn btn-outline-secondary"
+                                  title="Move Down"
+                                  [disabled]="$index === tpl.bodyVariableKeys.length - 1"
+                                  (click)="moveBodyVariable(tpl._uid, $index, 1)"
+                                  [attr.data-test]="'move-down-' + tpl._uid + '-' + $index"
+                                >
+                                  <i class="fa-solid fa-arrow-down"></i>
+                                </button>
+                                <button
+                                  type="button"
+                                  class="btn btn-outline-danger"
+                                  title="Remove"
+                                  (click)="removeBodyVariable(tpl._uid, $index)"
+                                  [attr.data-test]="'remove-var-' + tpl._uid + '-' + $index"
+                                >
+                                  <i class="fa-solid fa-trash"></i>
+                                </button>
+                              </div>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+
+                    <!-- Date & Time Format -->
+                    <div class="row g-3 mb-4">
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold" [for]="'waDatePreset_' + tpl._uid">
+                          Date Format <span class="text-danger">*</span>
+                        </label>
+                        <div class="row g-2">
+                          <div class="col-sm-6">
+                            <select
+                              [id]="'waDatePreset_' + tpl._uid"
+                              class="form-select"
+                              [ngModel]="getDatePresetValue(tpl.dateFormat)"
+                              (ngModelChange)="onDatePresetChange(tpl._uid, $event)"
+                            >
+                              @for (fmt of dateFormatPresets; track fmt) {
+                                <option [value]="fmt">{{ fmt }}</option>
+                              }
+                              <option value="__custom__">Custom</option>
+                            </select>
+                          </div>
+                          <div class="col-sm-6">
+                            <input
+                              type="text"
+                              class="form-control"
+                              placeholder="dd MMM yyyy"
+                              [ngModel]="tpl.dateFormat"
+                              (ngModelChange)="updateTemplate(tpl._uid, { dateFormat: $event })"
+                              [class.is-invalid]="!!templateError(tpl._uid, 'dateFormat')"
+                            />
+                          </div>
+                        </div>
+                        @if (templateError(tpl._uid, 'dateFormat'); as err) {
+                          <div class="text-danger small mt-1">{{ err }}</div>
+                        }
+                      </div>
+
+                      <div class="col-md-6">
+                        <label class="form-label small fw-semibold" [for]="'waTimePreset_' + tpl._uid">
+                          Time Format <span class="text-danger">*</span>
+                        </label>
+                        <div class="row g-2">
+                          <div class="col-sm-6">
+                            <select
+                              [id]="'waTimePreset_' + tpl._uid"
+                              class="form-select"
+                              [ngModel]="getTimePresetValue(tpl.timeFormat)"
+                              (ngModelChange)="onTimePresetChange(tpl._uid, $event)"
+                            >
+                              @for (fmt of timeFormatPresets; track fmt) {
+                                <option [value]="fmt">{{ fmt }}</option>
+                              }
+                              <option value="__custom__">Custom</option>
+                            </select>
+                          </div>
+                          <div class="col-sm-6">
+                            <input
+                              type="text"
+                              class="form-control"
+                              placeholder="hh:mm tt"
+                              [ngModel]="tpl.timeFormat"
+                              (ngModelChange)="updateTemplate(tpl._uid, { timeFormat: $event })"
+                              [class.is-invalid]="!!templateError(tpl._uid, 'timeFormat')"
+                            />
+                          </div>
+                        </div>
+                        @if (templateError(tpl._uid, 'timeFormat'); as err) {
+                          <div class="text-danger small mt-1">{{ err }}</div>
+                        }
+                      </div>
+                    </div>
+
+                    <!-- Live Variable Mapping Preview -->
+                    <div class="wa-preview-box rounded-3 p-3 border mb-3" [attr.data-test]="'live-preview-box-' + $index">
+                      <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fw-semibold small text-uppercase text-muted">
+                          <i class="fa-solid fa-eye me-1 text-success"></i>Live Variable Mapping Preview
+                        </span>
+                        <span class="small text-muted">
+                          Template: <code>{{ tpl.templateName.trim() || '(unset)' }}</code>
+                        </span>
+                      </div>
+
+                      <div class="d-flex flex-column gap-1 small">
+                        @if (getHeaderPreviewText(tpl); as headerPreview) {
+                          <div class="wa-preview-line">{{ headerPreview }}</div>
+                        } @else {
+                          <div class="text-muted">Header: None (static or no header variable)</div>
+                        }
+
+                        @let bodyItems = getBodyPreviewItems(tpl);
+                        @if (bodyItems.length === 0) {
+                          <div class="text-muted">Body: No placeholders configured</div>
+                        } @else {
+                          <div class="d-flex flex-wrap gap-2 mt-1">
+                            @for (item of bodyItems; track item.index) {
+                              <span class="badge bg-white text-dark border fw-normal px-2 py-1">
+                                <strong>Body {{ '{{' + item.index + '}}' }}</strong> = {{ item.sampleValue }}
+                              </span>
+                            }
+                          </div>
+                        }
+                      </div>
+                    </div>
+
+                    <!-- Per-Template Save Action -->
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top">
+                      <small class="text-muted">
+                        @if (!isConfigured()) {
+                          Save ResilioHub connection first to enable per-template save, or use Save All below.
+                        } @else {
+                          Saves only <strong>{{ eventLabel(tpl.eventKey) }}</strong> without modifying other templates.
+                        }
+                      </small>
+
+                      <button
+                        type="button"
+                        class="btn btn-outline-primary btn-sm"
+                        (click)="saveSingleTemplate(tpl._uid)"
+                        [disabled]="!isConfigured() || saving() || savingTemplateUid() === tpl._uid"
+                        [attr.data-test]="'save-template-btn-' + $index"
+                      >
+                        @if (savingTemplateUid() === tpl._uid) {
+                          <span class="spinner-border spinner-border-sm me-1" role="status"></span>Saving Template...
+                        } @else {
+                          <i class="fa-solid fa-floppy-disk me-1"></i>Save Template
+                        }
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        }
+
+        <!-- Bottom Save All & Test Bar -->
+        <div class="card border-0 shadow-sm">
+          <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="small text-muted">
+              @if (isDirty()) {
+                <span class="text-warning-emphasis fw-semibold" data-test="dirty-indicator">
+                  <i class="fa-solid fa-circle-dot me-1"></i>You have unsaved changes.
+                </span>
+              } @else {
+                <span>All changes synced.</span>
+              }
+            </div>
+
+            <div class="d-flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="btn btn-outline-success"
+                (click)="openTestModal()"
+                [disabled]="saving()"
+                data-test="open-test-modal-btn"
+              >
+                <i class="fa-brands fa-whatsapp me-1"></i>Test WhatsApp
+              </button>
+
+              <button
+                type="button"
+                class="btn btn-primary"
+                (click)="saveAllConfiguration()"
+                [disabled]="saving()"
+                data-test="save-config-btn"
+              >
+                @if (saving()) {
+                  <span class="spinner-border spinner-border-sm me-1" role="status"></span>Saving...
+                } @else {
+                  <i class="fa-solid fa-floppy-disk me-1"></i>Save All
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+    }
+  </div>
+</div>
+
+<!-- Test WhatsApp Modal -->
+@if (showTestModal()) {
+  <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" data-test="test-whatsapp-modal">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content border-0 shadow rounded-4">
+        <div class="modal-header">
+          <h5 class="modal-title">
+            <i class="fa-brands fa-whatsapp text-success me-2"></i>Send Test WhatsApp Message
+          </h5>
+          <button
+            type="button"
+            class="btn-close"
+            aria-label="Close"
+            (click)="closeTestModal()"
+            [disabled]="testing()"
+          ></button>
+        </div>
+
+        <div class="modal-body">
+          @if (isDirty()) {
+            <div class="alert alert-warning d-flex flex-wrap align-items-center justify-content-between gap-2 py-2" data-test="dirty-test-warning">
+              <span class="small">
+                <i class="fa-solid fa-triangle-exclamation me-1"></i>
+                You have unsaved changes. Test sends using the last saved configuration on the server.
+              </span>
+              <button
+                type="button"
+                class="btn btn-sm btn-warning"
+                (click)="saveAllAndSendTest()"
+                [disabled]="saving() || testing()"
+                data-test="save-and-test-btn"
+              >
+                Save &amp; Test
+              </button>
+            </div>
+          }
+
+          <div class="row g-3">
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="waTestPhone">
+                Recipient Phone Number <span class="text-danger">*</span>
+              </label>
+              <input
+                id="waTestPhone"
+                type="text"
+                class="form-control"
+                placeholder="9876543210 or +919876543210"
+                [ngModel]="testPhoneNumber()"
+                (ngModelChange)="testPhoneNumber.set($event)"
+                [class.is-invalid]="testSubmitted() && !testPhoneNumber().trim()"
+                data-test="test-phone-input"
+              />
+              @if (testSubmitted() && !testPhoneNumber().trim()) {
+                <div class="invalid-feedback">Phone number is required.</div>
+              }
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="waTestEvent">Event / Template Key</label>
+              <input
+                id="waTestEvent"
+                type="text"
+                class="form-control"
+                list="waTestEventSuggestions"
+                placeholder="AppointmentBooking"
+                [ngModel]="testEventKey()"
+                (ngModelChange)="testEventKey.set($event)"
+                data-test="test-event-input"
+              />
+              <datalist id="waTestEventSuggestions">
+                @for (key of testEventSuggestions(); track key) {
+                  <option [value]="key"></option>
+                }
+              </datalist>
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="waTestPatient">Patient Name (optional)</label>
+              <input
+                id="waTestPatient"
+                type="text"
+                class="form-control"
+                placeholder="e.g. Rahul Sharma"
+                [ngModel]="testPatientName()"
+                (ngModelChange)="testPatientName.set($event)"
+              />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="waTestDoctor">Doctor Name (optional)</label>
+              <input
+                id="waTestDoctor"
+                type="text"
+                class="form-control"
+                placeholder="e.g. Dr. Abhinav"
+                [ngModel]="testDoctorName()"
+                (ngModelChange)="testDoctorName.set($event)"
+              />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="waTestHospital">Hospital Name (optional)</label>
+              <input
+                id="waTestHospital"
+                type="text"
+                class="form-control"
+                placeholder="e.g. City Care Hospital"
+                [ngModel]="testHospitalName()"
+                (ngModelChange)="testHospitalName.set($event)"
+              />
+            </div>
+
+            <div class="col-md-6">
+              <label class="form-label small fw-semibold" for="waTestDate">Appointment Date/Time (optional)</label>
+              <input
+                id="waTestDate"
+                type="datetime-local"
+                class="form-control"
+                [ngModel]="testAppointmentDateLocal()"
+                (ngModelChange)="testAppointmentDateLocal.set($event)"
+              />
+            </div>
+
+            <div class="col-12">
+              <label class="form-label small fw-semibold" for="waTestReason">Visit Reason (optional)</label>
+              <input
+                id="waTestReason"
+                type="text"
+                class="form-control"
+                placeholder="e.g. General Checkup"
+                [ngModel]="testVisitReason()"
+                (ngModelChange)="testVisitReason.set($event)"
+              />
+            </div>
+          </div>
+
+          @if (testError(); as err) {
+            <div class="alert alert-danger mt-3 mb-0 small" data-test="test-error-box">
+              {{ err }}
+            </div>
+          }
+
+          @if (testResult(); as res) {
+            <div
+              class="alert mt-3 mb-0"
+              [class.alert-success]="res.sent"
+              [class.alert-warning]="!res.sent && res.skipped"
+              [class.alert-danger]="!res.sent && !res.skipped"
+              data-test="test-result-box"
+            >
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+                <strong>
+                  @if (res.sent) {
+                    Message Sent
+                  } @else if (res.skipped) {
+                    Message Skipped
+                  } @else {
+                    Send Failed
+                  }
+                </strong>
+                @if (res.statusCode !== null && res.statusCode !== undefined) {
+                  <span class="badge bg-dark-subtle text-dark">HTTP {{ res.statusCode }}</span>
+                }
+              </div>
+              <div class="small">{{ res.message }}</div>
+
+              @if (formattedProviderResponse()) {
+                <details class="mt-2">
+                  <summary class="small fw-semibold cursor-pointer">Provider Response</summary>
+                  <pre class="wa-provider-json mt-2 mb-0 p-2 rounded bg-dark text-light small">{{ formattedProviderResponse() }}</pre>
+                </details>
+              }
+            </div>
+          }
+        </div>
+
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn btn-light"
+            (click)="closeTestModal()"
+            [disabled]="testing()"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            class="btn btn-success"
+            (click)="sendTestMessage()"
+            [disabled]="testing() || saving()"
+            data-test="send-test-btn"
+          >
+            @if (testing()) {
+              <span class="spinner-border spinner-border-sm me-1" role="status"></span>Sending...
+            } @else {
+              <i class="fa-solid fa-paper-plane me-1"></i>Send Test Message
+            }
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="modal-backdrop fade show"></div>
+}

@@ -1,4 +1,5 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { ToastService } from '../../../../shared/services/toast-service';
 import { AppointmentService } from '../../services/appointment-service';
 
 @Component({
@@ -26,6 +27,9 @@ noOfDays: number | '' = '';
 
 
   private api = inject(AppointmentService);
+  private toast = inject(ToastService);
+
+  readonly sendingReminderIds = signal<ReadonlySet<string>>(new Set());
 
   constructor() {}
 
@@ -164,6 +168,61 @@ fetchData(): void {
 
   trackById(index: number, item: any) {
     return item?.id || index;
+  }
+
+  getAppointmentId(item: any): string {
+    return String(
+      item?.appointmentId ?? item?.AppointmentId ?? item?.id ?? item?.Id ?? '',
+    ).trim();
+  }
+
+  isSendingReminder(item: any): boolean {
+    const id = this.getAppointmentId(item);
+    return !!id && this.sendingReminderIds().has(id);
+  }
+
+  sendFollowUpReminder(item: any): void {
+    const appointmentId = this.getAppointmentId(item);
+    if (!appointmentId || this.sendingReminderIds().has(appointmentId)) {
+      return;
+    }
+
+    this.sendingReminderIds.update((set) => new Set(set).add(appointmentId));
+
+    this.api.sendFollowUpReminder(appointmentId).subscribe({
+      next: (res) => {
+        this.clearSendingReminder(appointmentId);
+        if (res?.data) {
+          if (res.data.sent) {
+            this.toast.success(res.data.message || 'Follow-up reminder sent via WhatsApp.');
+          } else if (res.data.skipped) {
+            this.toast.warning(res.data.message || 'WhatsApp reminder skipped (check hospital WhatsApp config).');
+          } else {
+            this.toast.error(res.data.message || 'Failed to send follow-up reminder.');
+          }
+          return;
+        }
+        if (res?.isSuccess) {
+          this.toast.success(res.message || 'Follow-up reminder triggered.');
+        } else {
+          this.toast.error(res?.message || 'Failed to send follow-up reminder.');
+        }
+      },
+      error: (err) => {
+        this.clearSendingReminder(appointmentId);
+        this.toast.error(
+          err?.error?.message || err?.message || 'Failed to send follow-up reminder.',
+        );
+      },
+    });
+  }
+
+  private clearSendingReminder(appointmentId: string): void {
+    this.sendingReminderIds.update((set) => {
+      const next = new Set(set);
+      next.delete(appointmentId);
+      return next;
+    });
   }
 onDateRangeChange(): void {
   if (!this.fromDateInput || !this.toDateInput) {

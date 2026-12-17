@@ -29,15 +29,21 @@ export class Select2Directive
   implements ControlValueAccessor, AfterViewInit, OnDestroy {
 
   @Input() placeholder = 'Select option';
+  @Input() allowClear = true;
 
   private onChange = (_: any) => {};
   private onTouched = () => {};
   private pendingValue: any = null;
-  private observer!: MutationObserver;
+  private observer?: MutationObserver;
+  private initialized = false;
 
   constructor(private el: ElementRef, private cdr: ChangeDetectorRef) {}
 
   ngAfterViewInit(): void {
+    if (typeof window === 'undefined' || typeof $ === 'undefined' || typeof $.fn?.select2 !== 'function') {
+      return;
+    }
+
     const element = this.el.nativeElement;
     const modal = $(element).closest('.modal');
 
@@ -45,8 +51,26 @@ export class Select2Directive
       theme: 'bootstrap-5',
       width: '100%',
       placeholder: this.placeholder,
-      allowClear: true,
-      dropdownParent: modal.length ? modal : $(document.body)
+      allowClear: this.allowClear,
+      minimumResultsForSearch: 0,
+      dropdownParent: modal.length ? modal : $(document.body),
+      templateResult: (data: any) => {
+        if (!data) return null;
+        const text = (data.text ?? '').toString().trim();
+        if (!text) return null;
+        if (this.allowClear && data.id === '') return null;
+        return data.text;
+      }
+    });
+    this.initialized = true;
+
+    $(element).on('select2:open', () => {
+      setTimeout(() => {
+        const searchField = document.querySelector<HTMLInputElement>(
+          '.select2-container--open .select2-search__field',
+        );
+        searchField?.focus();
+      }, 0);
     });
 
     // 🔥 OBSERVE OPTION CHANGES
@@ -73,6 +97,10 @@ export class Select2Directive
 
   writeValue(value: any): void {
     this.pendingValue = value;
+    if (!this.initialized || typeof $ === 'undefined') {
+      this.el.nativeElement.value = value ?? '';
+      return;
+    }
 
     $(this.el.nativeElement)
       .val(value ?? '')
@@ -88,12 +116,21 @@ export class Select2Directive
   }
 
   setDisabledState(isDisabled: boolean): void {
+    if (!this.initialized || typeof $ === 'undefined') {
+      this.el.nativeElement.disabled = isDisabled;
+      return;
+    }
     $(this.el.nativeElement).prop('disabled', isDisabled);
   }
 
   ngOnDestroy(): void {
     this.observer?.disconnect();
-    $(this.el.nativeElement).off('change');
-    $(this.el.nativeElement).select2('destroy');
+    if (!this.initialized || typeof $ === 'undefined') return;
+    const $el = $(this.el.nativeElement);
+    $el.off('change select2:open');
+    if ($el.data('select2')) {
+      $el.select2('destroy');
+    }
+    this.initialized = false;
   }
 }

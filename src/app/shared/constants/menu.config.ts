@@ -237,6 +237,12 @@ export const MENU_ITEMS: MenuItem[] = [
     icon: "fas fa-pills",
     route: "/superadmin/print-setting",
     roles: ["Admin"]
+  },
+  {
+    label: "WhatsApp Settings",
+    icon: "fa-brands fa-whatsapp",
+    route: "/superadmin/whatsapp-settings",
+    roles: ["Admin", "SuperAdmin"]
   }, 
   {
     label: "Create Feature",

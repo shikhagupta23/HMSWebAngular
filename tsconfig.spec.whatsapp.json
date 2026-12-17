@@ -1,0 +1,15 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "./out-tsc/spec-whatsapp",
+    "types": [
+      "jasmine"
+    ]
+  },
+  "include": [
+    "src/**/*.d.ts",
+    "src/app/modules/superadmin/services/whatsapp-config.service.spec.ts",
+    "src/app/modules/superadmin/components/whatsapp-settings/whatsapp-settings.spec.ts",
+    "src/app/modules/superadmin/components/upcoming-followup/upcoming-followup.spec.ts"
+  ]
+}

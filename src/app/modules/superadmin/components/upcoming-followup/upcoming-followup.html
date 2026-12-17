@@ -78,6 +78,7 @@
 									<th>Phone Number</th>
 									<th>Appointment Date</th>
 									<th>Follow Up Date</th>
+									<th *ngIf="activeTab === 'upcoming'">Actions</th>
 								</tr>
 							</thead>
 							<tbody>
@@ -88,9 +89,26 @@
 									<td>{{ item.patientPhone || '-' }}</td>
 									<td>{{ item.appointmentDate ? (item.appointmentDate | date:'dd-MM-yyyy') : '-' }}</td>
 									<td>{{ item.nextFollowUpDate ? (item.nextFollowUpDate | date:'dd-MM-yyyy') : '-' }}</td>
+									<td *ngIf="activeTab === 'upcoming'">
+										<button
+											type="button"
+											class="btn btn-sm btn-outline-success"
+											[disabled]="!getAppointmentId(item) || isSendingReminder(item)"
+											(click)="sendFollowUpReminder(item)"
+											data-test="send-followup-reminder-btn"
+										>
+											<span
+												*ngIf="isSendingReminder(item)"
+												class="spinner-border spinner-border-sm me-1"
+												role="status"
+											></span>
+											<i *ngIf="!isSendingReminder(item)" class="fa-brands fa-whatsapp me-1"></i>
+											{{ isSendingReminder(item) ? 'Sending...' : 'Send Reminder' }}
+										</button>
+									</td>
 								</tr>
 								<tr *ngIf="!dataList || dataList.length===0">
-									<td colspan="6" class="text-center">No records found</td>
+									<td [attr.colspan]="activeTab === 'upcoming' ? 7 : 6" class="text-center">No records found</td>
 								</tr>
 							</tbody>
 						</table>

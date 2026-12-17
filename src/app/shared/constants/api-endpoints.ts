@@ -49,6 +49,8 @@ export const ApiEndpoints = {
       )}`,
     UPCOMING_FOLLOWUP_BASE: `${API_BASE_URL}/AppointmentAPI/getUpcomingFollowUpAppointment`,
     PAST_FOLLOWUP_BASE: `${API_BASE_URL}/AppointmentAPI/getPastFollowUpAppointment`,
+    SEND_FOLLOWUP_REMINDER: (appointmentId: string) =>
+      `${API_BASE_URL}/AppointmentAPI/sendFollowUpReminder/${encodeURIComponent(appointmentId)}`,
   },
   PATIENT: {
     GET: (page: number, pageSize: number, search: string) =>
@@ -151,6 +153,15 @@ export const ApiEndpoints = {
     UPDATE_STATUS: `${API_BASE_URL}/FeatureAccessAPI/updateStatus`,
     SAVE_WHATSAPP_FEATURE_DETAIL: `${API_BASE_URL}/FeatureAccessAPI/saveWhatsAppFeatureDetail`,
     GET_WHATSAPP_FEATURE_DETAIL: `${API_BASE_URL}/FeatureAccessAPI/getWhatsAppFeatureDetail`,
+  },
+  WHATSAPP_CONFIG: {
+    METADATA: `${API_BASE_URL}/WhatsAppConfig/metadata`,
+    GET: `${API_BASE_URL}/WhatsAppConfig`,
+    SAVE: `${API_BASE_URL}/WhatsAppConfig/save`,
+    SAVE_TEMPLATE: `${API_BASE_URL}/WhatsAppConfig/template/save`,
+    DELETE_TEMPLATE: (eventKey: string) =>
+      `${API_BASE_URL}/WhatsAppConfig/template/${encodeURIComponent(eventKey)}`,
+    TEST: `${API_BASE_URL}/WhatsAppConfig/test`,
   },
   SELECT: {
     GET_HOSPITAL_LIST: `${API_BASE_URL}/SelectAPI/getHospital?role=admin`,

@@ -716,3 +716,7 @@ body:has(.sticky-tabs:sticky) .sticky-tabs {
   background: transparent;
 }
 
+.select2-results__option:empty {
+  display: none !important;
+}
+
