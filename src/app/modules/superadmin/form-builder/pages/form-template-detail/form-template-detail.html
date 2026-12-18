@@ -9,11 +9,15 @@
     <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 mt-1 mb-3">
       <div>
         <h3 class="mb-0">{{ t.formName }}</h3>
-        <div class="small text-muted"><span class="font-monospace">{{ t.formKey }}</span> · <span class="text-capitalize">{{ t.specialty }}</span>@if (t.description) { · {{ t.description }} }</div>
+        <div class="small text-muted">
+          <span class="font-monospace">{{ t.formKey }}</span> · <span class="text-capitalize">{{ t.specialty }}</span>
+          · <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" data-test="detail-hospital">{{ t.hospitalName || 'Global (All hospitals)' }}</span>
+          @if (t.description) { · {{ t.description }} }
+        </div>
       </div>
       <div class="d-flex gap-2 align-items-center">
         @if (t.isActive) { <span class="badge bg-success">Active</span> } @else { <span class="badge bg-secondary">Inactive</span> }
-        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="startEdit()" [disabled]="busy()">Edit details</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" (click)="startEdit()" [disabled]="busy()" data-test="edit-details">Edit details</button>
         @if (t.isActive) {
           <button type="button" class="btn btn-sm btn-outline-danger" (click)="setActive(false)" [disabled]="busy()">Deactivate</button>
         } @else {
@@ -25,23 +29,34 @@
     @if (message(); as m) { <div class="alert alert-success py-2">{{ m }}</div> }
     @if (actionError(); as e) { <div class="alert alert-danger py-2">{{ e }}</div> }
 
-    @if (editing) {
+    @if (editing()) {
       <div class="card mb-3">
         <div class="card-body">
           <div class="row g-2">
-            <div class="col-md-5">
+            <div class="col-md-4">
+              <label class="form-label small mb-1" for="fb-edit-hospital">Hospital</label>
+              <select id="fb-edit-hospital" class="form-select" [(ngModel)]="hospitalId" data-test="edit-hospital">
+                @if (!t.hospitalId) {
+                  <option value="">Global (All hospitals)</option>
+                }
+                @for (h of hospitals(); track h.id) {
+                  <option [value]="h.id">{{ h.name }}</option>
+                }
+              </select>
+            </div>
+            <div class="col-md-4">
               <label class="form-label small mb-1" for="fb-edit-name">Form name</label>
               <input id="fb-edit-name" type="text" class="form-control" [(ngModel)]="formName" maxlength="200" />
             </div>
-            <div class="col-md-7">
+            <div class="col-md-4">
               <label class="form-label small mb-1" for="fb-edit-desc">Description</label>
               <input id="fb-edit-desc" type="text" class="form-control" [(ngModel)]="description" maxlength="1000" />
             </div>
           </div>
           <div class="small text-muted mt-1">The name shown inside each version comes from that version; new versions pick up this name.</div>
           <div class="d-flex gap-2 justify-content-end mt-2">
-            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="editing = false">Cancel</button>
-            <button type="button" class="btn btn-primary btn-sm" (click)="saveDetails()" [disabled]="busy() || !formName.trim()">Save</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" (click)="editing.set(false)">Cancel</button>
+            <button type="button" class="btn btn-primary btn-sm" (click)="saveDetails()" [disabled]="busy() || !formName.trim()" data-test="save-details">Save</button>
           </div>
         </div>
       </div>

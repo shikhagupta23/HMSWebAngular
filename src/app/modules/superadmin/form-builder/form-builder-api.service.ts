@@ -24,8 +24,10 @@ export class FormBuilderApiService {
   private readonly api = inject(ApiService);
   private readonly urls = ApiEndpoints.CLINICAL_FORM_TEMPLATES;
 
-  getTemplates(): Observable<FormTemplateSummary[]> {
-    return this.api.get<PagedResponse<FormTemplateSummary>>(this.urls.TEMPLATES, { page: '1', pageSize: '100', includeInactive: 'true' }).pipe(
+  getTemplates(hospitalId?: string | null): Observable<FormTemplateSummary[]> {
+    const params: Record<string, string> = { page: '1', pageSize: '100', includeInactive: 'true' };
+    if (hospitalId) params['hospitalId'] = hospitalId;
+    return this.api.get<PagedResponse<FormTemplateSummary>>(this.urls.TEMPLATES, params).pipe(
       map((r) => r?.dataList ?? []),
       catchError((error) => throwError(() => toClinicalFormsError(error))),
     );

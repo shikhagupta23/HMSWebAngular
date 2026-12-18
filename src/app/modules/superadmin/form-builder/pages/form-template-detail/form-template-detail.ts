@@ -1,13 +1,17 @@
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { forkJoin, of } from 'rxjs';
+import { catchError } from 'rxjs/operators';
 import { ClinicalFormVersionSummary, TemplateVersionStatus } from '../../../../doctor/modules/clinical-forms/models/clinical-forms.models';
 import { ClinicalFormsError } from '../../../../doctor/modules/clinical-forms/services/clinical-forms-error';
+import { AssignPackageService } from '../../../services/assign-package-service';
+import { HospitalChoice, extractHospitalDropdown } from '../../builder-utils';
 import { FormBuilderApiService } from '../../form-builder-api.service';
 import { FormTemplateDetail } from '../../form-builder.models';
 
 /**
- * One global template: name/description, active switch and its versions (route:
- * /superadmin/clinical-forms/:templateId). New versions start as a copy of a chosen version.
+ * One clinical form template: hospital assignment, name/description, active switch and its versions
+ * (route: /superadmin/clinical-forms/:templateId). New versions start as a copy of a chosen version.
  */
 @Component({
   selector: 'app-form-template-detail',
@@ -16,6 +20,7 @@ import { FormTemplateDetail } from '../../form-builder.models';
 })
 export class FormTemplateDetailPage implements OnInit {
   private readonly api = inject(FormBuilderApiService);
+  private readonly assignPackageService = inject(AssignPackageService, { optional: true });
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
@@ -23,11 +28,13 @@ export class FormTemplateDetailPage implements OnInit {
   readonly loading = signal(true);
   readonly loadError = signal<string | null>(null);
   readonly template = signal<FormTemplateDetail | null>(null);
+  readonly hospitals = signal<HospitalChoice[]>([]);
   readonly busy = signal(false);
   readonly actionError = signal<string | null>(null);
   readonly message = signal<string | null>((history.state?.message as string) ?? null);
 
-  editing = false;
+  readonly editing = signal(false);
+  hospitalId = '';
   formName = '';
   description = '';
   copyFrom = '';
@@ -44,9 +51,13 @@ export class FormTemplateDetailPage implements OnInit {
   load(): void {
     this.loading.set(true);
     this.loadError.set(null);
-    this.api.getTemplate(this.id).subscribe({
-      next: (t) => {
-        this.set(t);
+    const hospObs = this.assignPackageService
+      ? this.assignPackageService.getHospitalDropdown().pipe(catchError(() => of([])))
+      : of([]);
+    forkJoin({ template: this.api.getTemplate(this.id), hospitals: hospObs }).subscribe({
+      next: ({ template, hospitals }) => {
+        this.hospitals.set(extractHospitalDropdown(hospitals));
+        this.set(template);
         this.loading.set(false);
       },
       error: (e: ClinicalFormsError) => {
@@ -71,13 +82,22 @@ export class FormTemplateDetailPage implements OnInit {
 
   startEdit(): void {
     const t = this.template()!;
+    this.hospitalId = t.hospitalId ?? '';
     this.formName = t.formName;
     this.description = t.description ?? '';
-    this.editing = true;
+    this.editing.set(true);
   }
 
   saveDetails(): void {
-    this.run(this.api.updateTemplate(this.id, { formName: this.formName.trim(), description: this.description.trim() || null }), 'Details saved.', () => (this.editing = false));
+    this.run(
+      this.api.updateTemplate(this.id, {
+        hospitalId: this.hospitalId || null,
+        formName: this.formName.trim(),
+        description: this.description.trim() || null,
+      }),
+      'Details saved.',
+      () => this.editing.set(false),
+    );
   }
 
   setActive(active: boolean): void {

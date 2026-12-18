@@ -116,6 +116,7 @@
                 <thead class="table-light">
                   <tr>
                     <th>Clinical Form</th>
+                    <th>Hospital</th>
                     <th>Specialty</th>
                     <th>Status</th>
                     <th>Packages Configured</th>
@@ -132,6 +133,13 @@
                       <td>
                         <div class="fw-semibold">{{ row.template.formName }}</div>
                         <small class="text-muted font-monospace">{{ row.template.formKey }}</small>
+                      </td>
+                      <td>
+                        @if (row.template.hospitalName) {
+                          <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">{{ row.template.hospitalName }}</span>
+                        } @else {
+                          <span class="badge bg-light text-muted border">Global</span>
+                        }
                       </td>
                       <td class="text-capitalize">{{ row.template.specialty }}</td>
                       <td>

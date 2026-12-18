@@ -6,6 +6,8 @@ import {
 /** ClinicalFormTemplateSummaryDto (GET ClinicalFormTemplateAPI/getTemplates). */
 export interface FormTemplateSummary {
   id: string;
+  hospitalId?: string | null;
+  hospitalName?: string | null;
   formKey: string;
   formName: string;
   specialty: string;
@@ -31,6 +33,7 @@ export interface FormVersionDetail extends ClinicalFormVersionSummary {
 }
 
 export interface CreateFormTemplateRequest {
+  hospitalId: string;
   formKey: string;
   formName: string;
   specialty: string;
@@ -38,6 +41,7 @@ export interface CreateFormTemplateRequest {
 }
 
 export interface UpdateFormTemplateRequest {
+  hospitalId?: string | null;
   formName: string;
   description?: string | null;
 }

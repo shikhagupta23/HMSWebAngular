@@ -390,3 +390,29 @@ export function locateIssue(path: string, definition: FormDefinition | null): Is
   if (path.includes('optionSets')) return { area: 'optionSets', text: 'Shared option lists' };
   return { area: 'form', text: 'Form' };
 }
+
+export interface HospitalChoice {
+  id: string;
+  name: string;
+}
+
+/** Normalizes any hospital-dropdown API envelope into sorted `{ id, name }` choices. */
+export function extractHospitalDropdown(raw: unknown): HospitalChoice[] {
+  const obj = raw as { dataList?: unknown; data?: unknown } | null | undefined;
+  const list = Array.isArray(raw)
+    ? raw
+    : Array.isArray(obj?.dataList)
+      ? obj.dataList
+      : Array.isArray(obj?.data)
+        ? obj.data
+        : [];
+  return (list as Array<Record<string, unknown>>)
+    .map((h): HospitalChoice | null => {
+      const id = h?.['id'] ?? h?.['hospitalId'] ?? '';
+      const name = h?.['name'] ?? h?.['hospitalName'] ?? '';
+      if (!id || !name) return null;
+      return { id: String(id), name: String(name) };
+    })
+    .filter((h): h is HospitalChoice => h !== null)
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
